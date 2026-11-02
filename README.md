@@ -10,8 +10,40 @@
 
 - **Live demo:** [웹 앱 (8개 화면)](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
 - **사업계획서:** IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)
+- **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
   [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정안](docs/PROPOSAL_REVISIONS.md)
+
+## English summary
+
+**SYNAPSE-H is a human-supervised decision-support prototype for inter-hospital emergency transfers.** When a patient
+needs a higher-level hospital, staff usually phone hospitals one by one. SYNAPSE-H suggests *which hospital to call first
+and why*; a clinician confirms the data, chooses the hospital and makes the call. It runs on synthetic data and is not for
+clinical use.
+
+- **Intake:** a rule-based extractor turns a referral note into structured fields with evidence highlights. An optional LLM
+  extractor (Claude or GPT) is accepted only when its quoted evidence is in the note and agrees with the rules; otherwise
+  the field is left for the clinician. Nothing is ranked until a clinician confirms the fields.
+- **Ranking:** hard constraints (required capabilities, beds, feed freshness), then a transparent cost of travel time,
+  confirmation delay, refusal risk, load and data uncertainty. Shows the top 3 with reasons, and escalates to medical
+  control when no hospital fits or a high-acuity patient would travel too far.
+- **Multi-patient allocation:** bed slots with a crowding penalty, solved with the Hungarian algorithm.
+- **Records and standards:** contact outcomes, SBAR handoff, an audit log that separates measured from assumed times, and
+  FHIR R5 and KR Core 1.0.2 (R4) bundles that pass the official HL7 validator in CI.
+- **Optional, enabled through deployment secrets:** the NEMC public emergency-department API, accounts with roles, and an
+  append-only audit store with a hash chain.
+
+**Results on synthetic data only:** in a paired digital-twin simulation, first-choice acceptance rose by 5.5 percentage
+points (95% CI 5.3–5.7, 10 seeds) over calling the nearest suitable hospital, at the cost of about 0.3 minutes more
+travel. On 40 invented notes the rule-based extractor never proposed a wrong value, but left 29% of fields blank on notes
+with unfamiliar phrasing.
+
+**Limits:** the acceptance score uses synthetic coefficients and is not a calibrated probability; there is no real
+patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
+
+**Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
+decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 66 automated tests and CI.
+Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
 |---|---|
