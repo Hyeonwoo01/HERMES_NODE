@@ -9,7 +9,7 @@
 > 실제 환자 정보를 입력하거나 실제 진료 결정에 사용하지 마세요.
 
 - **Live demo:** [웹 앱 (8개 화면)](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
-- **사업계획서:** IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)
+- **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1OzAw6Q5lJDSag0QuHLZwj70hYXTljZ7O/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
   [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정안](docs/PROPOSAL_REVISIONS.md)
@@ -26,7 +26,12 @@ clinical use.
   the field is left for the clinician. Nothing is ranked until a clinician confirms the fields.
 - **Ranking:** hard constraints (required capabilities, beds, feed freshness), then a transparent cost of travel time,
   confirmation delay, refusal risk, load and data uncertainty. Shows the top 3 with reasons, and escalates to medical
-  control when no hospital fits or a high-acuity patient would travel too far.
+  control when no hospital fits or a high-acuity patient would travel too far. Pathways include high-risk obstetric
+  emergencies (delivery, obstetric surgery and NICU required); long road transfers prompt a helicopter check.
+- **Control-room designation:** under the Emergency Medical Service Act amendment passed by the Cabinet on 13 October 2026,
+  the national and 119 control rooms can designate the receiving hospital when none is found quickly. After repeated
+  refusals, too much time, or no capable hospital, the app builds the request: patient summary, required capabilities,
+  every refusal and the ranked candidates with reasons.
 - **Multi-patient allocation:** bed slots with a crowding penalty, solved with the Hungarian algorithm.
 - **Records and standards:** contact outcomes, SBAR handoff, an audit log that separates measured from assumed times, and
   FHIR R5 and KR Core 1.0.2 (R4) bundles that pass the official HL7 validator in CI.
@@ -42,7 +47,7 @@ with unfamiliar phrasing.
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 66 automated tests and CI.
+decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 72 automated tests and CI.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
@@ -58,6 +63,13 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 이 프로젝트는 그중 **정보 정리와 연락 순서**에서 생기는 지연을 줄이는 것을 목표로 하며, 병상·인력 부족 자체는
 해결하지 못한다는 점을 전제로 합니다.
 
+2026년 10월에는 경기 안성의 임신 35주 산모가 양수가 터진 뒤 25곳에서 수용을 거절당하고, 신고 약 1시간 20분 뒤에야
+150km 떨어진 전주의 병원이 수용해 헬기로 이송된 사례가 보도됐습니다
+([한국경제](https://www.hankyung.com/article/2026100897157), [헤럴드경제](https://biz.heraldcorp.com/article/10896545)).
+같은 달 13일에는 적정 병원이 신속히 정해지지 않으면 중앙응급의료상황실과 119구급상황관리센터가 이송·수용 병원을
+지정할 수 있게 하는 응급의료법 개정안이 국무회의를 통과했습니다 ([중앙일보](https://www.joongang.co.kr/article/25469358)).
+이 앱은 그 흐름에 맞춰 산과 응급 경로, 원거리·항공 이송 안내, 상황실 지정 요청 자료를 갖췄습니다.
+
 ## 2. 현재 상태 — 구현 · 시뮬레이션 · 미구현
 
 | 구분 | 기능 | 상태 |
@@ -66,6 +78,9 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 | ✅ 구현 | **LLM 추출기** (Claude 기본·GPT 선택): 근거 원문이 메모에 있고 숫자가 맞을 때만 채택, 규칙 기반과 다르면 사람에게 물음, 실패 시 규칙 기반으로 대체, 식별정보 형식이면 전송 차단 | API 키가 있을 때만 켜짐 · 정확도 실측은 키 설정 후 (아래 §5) |
 | ✅ 구현 | 의료진 확인 후에만 추천 실행 (웹·모바일 모두) | |
 | ✅ 구현 | 필수 역량·병상·피드 신선도 하드 제약, Top 3 순위와 근거, 의료지도 에스컬레이션 | |
+| ✅ 구현 | 임상 경로 7개: 뇌졸중·외상·심근경색·소아·위장관 출혈·화상·**고위험 산과**(분만·응급 산과 수술·NICU 필수) | 필수 역량 규칙은 임상 검토 전 임시값 |
+| ✅ 구현 | **상황실 지정 요청 자료**: 거절 3회, 확인 후 30분, 또는 받을 병원 없음일 때 권고하고 환자 요약·필요 역량·거절 이력·후보와 근거를 정리 | 기준은 시행령·상황실 절차 확정 전 임시값. 실제 상황실 시스템 연결 없음 |
+| ✅ 구현 | **원거리·항공 이송 안내**: 고위험 환자의 1순위가 도로로 40분을 넘으면 헬기 추정 시간과 함께 항공 이송 검토 표시 | 헬기 시간은 직선거리·속도 가정값 |
 | ✅ 구현 | 고위험 환자 이동 가드레일 → 경고가 아니라 의료지도 확인으로 에스컬레이션 | 임계값은 임상 검토 전 placeholder |
 | ✅ 구현 | 여러 환자 동시 배정 (병상 용량·쏠림 벌점, 헝가리안 알고리즘) | |
 | ✅ 구현 | 연락 결과 기록, 거절 시 재추천, 전원 의뢰 요약(SBAR) 생성 | 실제 전화·병원 시스템 연결 없음 |
@@ -89,8 +104,10 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 2. **하드 제약:** 필요한 진료 역량이 없거나, 병상이 없거나, 피드가 60분 넘게 갱신되지 않은 병원은 거리와 무관하게 제외합니다.
 3. **비용 순위:** `이동 시간 + 승인 지연 + (1 − 수용 점수) × 재탐색 비용 + 병원 부하 + 불확실성` (분 단위 환산, 가중치 조절 가능).
 4. **안전 규칙:** 받을 병원이 없거나, 1순위 신뢰도가 낮거나, 고위험 환자(Pre-KTAS ≤ 2)의 1순위가 가장 가까운 적합 병원보다
-   10분 넘게 멀면 의료지도 확인으로 에스컬레이션합니다.
-5. **동시 배정:** 병원을 병상 슬롯으로 펼치고, 같은 병원에 몰릴수록 벌점을 더해 모든 환자 비용 합이 최소인 조합을 찾습니다.
+   10분 넘게 멀면 의료지도 확인으로 에스컬레이션합니다. 고위험 환자의 1순위가 도로로 40분을 넘으면 항공 이송 검토를 표시합니다.
+5. **상황실 지정 요청:** 고위험 환자가 3번 거절당했거나, 확인 후 30분이 지났거나, 받을 병원이 없으면 중앙응급의료상황실·
+   119구급상황관리센터에 보낼 지정 요청 자료를 만듭니다. 지정은 상황실이 판단하며, 요청은 감사 로그에 남습니다.
+6. **동시 배정:** 병원을 병상 슬롯으로 펼치고, 같은 병원에 몰릴수록 벌점을 더해 모든 환자 비용 합이 최소인 조합을 찾습니다.
    중증도가 높은 환자의 지연을 더 무겁게 계산합니다.
 
 선택 이유와 한계는 [기술 의사결정 기록](docs/DECISIONS.md)에 정리했습니다.
@@ -120,12 +137,13 @@ pytest --cov=synapse_h          # 엔진 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 66개(커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 72개(커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
 LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 오류, 식별정보가 든 메모, 공공데이터의 '정보미제공'·인증 오류,
-권한 없는 기능 사용, 반복 로그인 실패, 감사 로그 수정·삭제 시도와 파일 변조.
+권한 없는 기능 사용, 반복 로그인 실패, 감사 로그 수정·삭제 시도와 파일 변조, NICU 없는 병원의 산과 환자 수용,
+연속 거절 뒤 지정 요청.
 
 **추출기 비교** (`python scripts/compare_extractors.py`, 합성 메모 40건 × 필수 8개 필드):
 
@@ -175,6 +193,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `synapse_h/audit_store.py`, `synapse_h/auth.py` | 추가 전용 SQLite 감사 저장소(해시 체인), 계정·역할·권한 |
 | `synapse_h/public_feed.py` | 국립중앙의료원 응급의료 OpenAPI 연동과 병원 데이터 변환 (`samples/`에 합성 응답) |
 | `synapse_h/handoff.py` | 전원 의뢰 요약(SBAR) |
+| `synapse_h/designation.py` | 상황실 이송병원 지정 요청 기준과 요청 자료 |
 | `synapse_h/fhir.py` | FHIR R5 번들, KR Core 1.0.2(R4) 번들, 구조 자체 점검, R5 스키마 검증 |
 | `synapse_h/calibration.py`, `synapse_h/usability.py` | 수용 점수 보정 점검·재학습, 사용성 연구 요약 |
 | `synapse_h/twin.py` | 디지털 트윈, 민감도 분석, 반복 실험 신뢰구간 |
@@ -188,7 +207,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 66개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 72개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 
@@ -199,3 +218,5 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 - 고위험 환자의 원거리 배정을 **경고가 아니라 의료지도 확인으로 넘기도록** 안전 규칙을 강화
 - **LLM 결과를 그대로 믿지 않도록 함** — 근거 원문이 메모에 있어야 하고, 규칙 기반과 다르면 사람이 고르며, 실패하면 규칙 기반으로 돌아감
 - 공공데이터에 없는 값(수용률·응답 시간·외상센터 지정)을 **가정값이라고 화면에 표시**하고, '정보미제공'은 없는 것으로 처리
+- 2026년 10월 산모 이송 사례와 응급의료법 개정을 보고 **산과 경로와 상황실 지정 요청을 추가** — 앱이 병상 부족을 해결하지 못한다는
+  한계는 그대로 두고, 탐색을 일찍 끝내고 지정 판단에 필요한 근거를 남기는 쪽으로 범위를 정함
