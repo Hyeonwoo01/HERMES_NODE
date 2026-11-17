@@ -40,7 +40,8 @@ c[1].markdown(tile("수용까지 실제 경과", num(m["median_measured_min"], "
                    "중앙값 · 이 데모의 기록 시각 기준"), unsafe_allow_html=True)
 c[2].markdown(tile("가정 기준 승인 시간", num(m["median_assumed_min"], "{:.0f}", "분"),
                    "첫 연락 3분 + 실패당 6분 (측정값 아님)"), unsafe_allow_html=True)
-c[3].markdown(tile("에스컬레이션", str(m["escalations"]), "의료지도 호출/권고 케이스"), unsafe_allow_html=True)
+c[3].markdown(tile("에스컬레이션", str(m["escalations"]), f"의료지도 호출/권고 · 상황실 지정 요청 {m['designation_requests']}건"),
+              unsafe_allow_html=True)
 st.write("")
 
 store = ss.audit.store
@@ -74,6 +75,8 @@ with tab_log:
             if e["event"] == "contact_outcome":
                 return (f'{e["hospital"]} (추천 {e.get("recommended_rank")}순위) → '
                         f'{"수용" if e["accepted"] else "거절"}')
+            if e["event"] == "designation_request":
+                return f'상황실 지정 요청 · {e.get("reason", "")} · 후보 {", ".join(e.get("candidates", [])) or "없음"}'
             if e["event"] in ("login", "logout"):
                 return f'{e.get("user", "")} {e.get("role", "")}'.strip()
             return "의료진이 필드 확인 · 요청 시각 기록"

@@ -58,6 +58,7 @@ SEVERE_LABELS = {
     "MKioskTy1": "[재관류중재술] 심근경색", "MKioskTy2": "[재관류중재술] 뇌경색",
     "MKioskTy3": "[뇌출혈수술] 거미막하출혈", "MKioskTy4": "[뇌출혈수술] 거미막하출혈 외",
     "MKioskTy11": "[응급내시경] 성인 위장관", "MKioskTy19": "[중증화상] 전문치료",
+    "MKioskTy15": "[저체중출생아] 집중치료", "MKioskTy16": "[산부인과응급] 분만", "MKioskTy17": "[산부인과응급] 산과수술",
 }
 
 # capability -> (source field, kind, label). kind "flag": Y/N field; "count": available beds > 0.
@@ -69,6 +70,9 @@ CAPABILITY_SOURCES: dict[str, tuple[str, str, str]] = {
     "cath_lab": ("MKioskTy1", "flag", "심근경색 재관류중재술 수용"),
     "endoscopy": ("MKioskTy11", "flag", "성인 위장관 응급내시경 수용"),
     "burn_unit": ("MKioskTy19", "flag", "중증화상 전문치료 수용"),
+    "obstetric_delivery": ("MKioskTy16", "flag", "산부인과 응급 분만 수용"),
+    "obstetric_surgery": ("MKioskTy17", "flag", "산부인과 응급 산과수술 수용"),
+    "NICU": ("MKioskTy15", "flag", "저체중출생아 집중치료 수용"),
     "neuro_ICU": ("hvcc", "count", "신경계 중환자실 가용 병상"),
     "ICU": ("hvicc", "count", "일반 중환자실 가용 병상"),
     "OR": ("hvoc", "count", "수술실 가용"),
@@ -84,6 +88,7 @@ PATHWAY_EVIDENCE = {
     "burn": ("burn_unit", "ICU"),
     "trauma": ("trauma_surgery", "OR", "ICU", "CT"),
     "pediatric": ("pediatric_ED", "CT"),
+    "obstetric": ("obstetric_delivery", "obstetric_surgery", "NICU"),
 }
 
 Fetch = Callable[[str, dict], str]

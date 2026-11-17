@@ -16,28 +16,34 @@ REGION_NAME = "경기 북서부 (Gyeonggi Northwest) · 가상 지역"
 ROAD_FACTOR = 1.3
 SPEED_KMH = 45.0
 HANDOVER_MIN = 3.0
+# Helicopter estimate shown only as a prompt to consider air transfer (assumptions, not dispatch data).
+AIR_SPEED_KMH = 200.0
+AIR_PREP_MIN = 15.0
 
 _HOSPITALS = [
     Hospital(
         "H1", "Hanul Regional Center", "권역응급의료센터", 18, 14,
         frozenset({"CT", "CTA", "MRI", "thrombectomy", "neuro_ICU", "trauma_surgery", "OR",
-                   "ICU", "cath_lab", "endoscopy", "pediatric_ED"}),
+                   "ICU", "cath_lab", "endoscopy", "pediatric_ED", "obstetric_delivery", "obstetric_surgery"}),
         beds_available=2, hist_accept_rate=0.82, load=0.55, confirm_delay_min=4, feed_age_min=2,
         notes={"stroke": "CTA + 신경중재 전문의 on-call", "trauma": "외상팀 24시간 상주",
                "stemi": "PCI 팀 on-call", "gi_bleed": "소화기내과 on-call"},
     ),
     Hospital(
         "H2", "Mirae Medical Center", "지역응급의료센터", 14, 13,
-        frozenset({"CT", "CTA", "MRI", "thrombectomy", "neuro_ICU", "ICU", "cath_lab", "endoscopy"}),
+        frozenset({"CT", "CTA", "MRI", "thrombectomy", "neuro_ICU", "ICU", "cath_lab", "endoscopy",
+                   "obstetric_delivery"}),
         beds_available=1, hist_accept_rate=0.70, load=0.88, confirm_delay_min=6, feed_age_min=4,
         notes={"stroke": "가까움; 현재 신경계 중환자실 부하 높음", "stemi": "PCI 가능, 대기 있음"},
     ),
     Hospital(
         "H3", "Seobu University Hospital", "권역응급의료센터", 2, 21,
         frozenset({"CT", "CTA", "MRI", "thrombectomy", "neuro_ICU", "trauma_surgery", "OR",
-                   "ICU", "cath_lab", "endoscopy", "pediatric_ED", "PICU"}),
+                   "ICU", "cath_lab", "endoscopy", "pediatric_ED", "PICU",
+                   "obstetric_delivery", "obstetric_surgery", "NICU"}),
         beds_available=3, hist_accept_rate=0.66, load=0.60, confirm_delay_min=11, feed_age_min=1,
-        notes={"stroke": "역량 충분; 전원 데스크 응답 느림", "pediatric": "소아 중환자실 보유"},
+        notes={"stroke": "역량 충분; 전원 데스크 응답 느림", "pediatric": "소아 중환자실 보유",
+               "obstetric": "고위험 산모·신생아 통합치료; NICU 보유"},
     ),
     Hospital(
         "H4", "Daon General Hospital", "지역응급의료센터", 8, 6,
@@ -47,7 +53,7 @@ _HOSPITALS = [
     ),
     Hospital(
         "H5", "Saebit Children's Hospital", "소아전문응급센터", 22, 6,
-        frozenset({"CT", "MRI", "pediatric_ED", "PICU"}),
+        frozenset({"CT", "MRI", "pediatric_ED", "PICU", "NICU"}),
         beds_available=1, hist_accept_rate=0.80, load=0.45, confirm_delay_min=5, feed_age_min=26,
         notes={"pediatric": "소아응급 전문의 상주"},
     ),
@@ -91,6 +97,12 @@ def travel_minutes(origin: Origin, hospital: Hospital) -> float:
     return round(HANDOVER_MIN + dist * ROAD_FACTOR / SPEED_KMH * 60, 1)
 
 
+def air_minutes(origin: Origin, hospital: Hospital) -> float:
+    """Straight-line helicopter estimate including launch and handover time (assumed values)."""
+    dist = math.hypot(origin.x - hospital.x, origin.y - hospital.y)
+    return round(AIR_PREP_MIN + HANDOVER_MIN + dist / AIR_SPEED_KMH * 60, 1)
+
+
 # Demo referral notes for the semi-final evidence list: stroke, trauma,
 # pediatric, plus explicit failure cases (missing fields, out-of-range input,
 # no eligible destination).
@@ -123,6 +135,13 @@ SCENARIOS: list[dict] = [
         "origin": "O1",
         "note": "58세 남성, 흉통 2시간 지속, 심전도 ST분절 상승(STEMI). "
                 "혈압 100/70, 맥박 110, 산소포화도 94%. Pre-KTAS 2. 발생 120분 전.",
+    },
+    {
+        "id": "obstetric",
+        "title": "고위험 산과 (조기양막파수)",
+        "origin": "O3",
+        "note": "34세 여성, 임신 35주, 새벽에 양수가 흐름(조기양막파수 의심), 규칙적 진통은 없음. "
+                "혈압 118/72, 맥박 96, 산소포화도 98%. Pre-KTAS 2. 발생 40분 전.",
     },
     {
         "id": "missing",

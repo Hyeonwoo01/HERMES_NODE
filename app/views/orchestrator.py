@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import (INK, SIGNAL, TERM_COLORS, can, denied, esc, extract, header, hour,
+from common import (INK, SIGNAL, TERM_COLORS, can, denied, designation_panel, esc, extract, header, hour,
                     llm_extractor, next_case_id, plotly_layout)
 from synapse_h.capabilities import PATHWAYS, required_capabilities
 from synapse_h.data import SCENARIOS, travel_minutes
@@ -259,6 +259,10 @@ def decide():
         st.markdown(f'<div class="sh-esc"><span class="sh-eyebrow">Escalate to medical control</span>{esc(rec.escalation_reason)}</div>',
                     unsafe_allow_html=True)
         st.write("")
+
+    if can("decide"):
+        designation_panel(ss.audit, rec, origin.name, {h.id: h for h in ss.network}, len(O["refused"]), ss.user,
+                          O, "designation")
 
     eligible = [h for h in ss.network if eligibility(case, h, O["refused"]) is None]
     full = rank_destinations(case, ss.network, origin, ss.weights, hour(), O["refused"], top_k=99)

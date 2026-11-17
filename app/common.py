@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import html
+import json
+import time as _time
 from datetime import time
 
 import streamlit as st
@@ -11,6 +13,7 @@ from synapse_h.audit import AuditLog
 from synapse_h.audit_store import SQLiteAuditStore
 from synapse_h.auth import DEMO_PERMISSIONS, ROLE_LABELS, User, UserStore
 from synapse_h.data import CONCURRENT_CASES, default_network, origins
+from synapse_h.designation import designation_due, designation_request, format_request
 from synapse_h.intake import RuleBasedExtractor, build_case
 from synapse_h.llm import LLMClient, LLMConfig
 from synapse_h.llm_intake import LLMExtractor
@@ -125,6 +128,31 @@ def require_login() -> None:
                 ss.audit.system_event("login", user=user.username, role=user.role)
                 st.rerun()
     st.stop()
+
+
+def designation_panel(audit: AuditLog, rec, origin_name: str, hospitals: dict, refusals: int, user: str,
+                      state: dict, key: str) -> None:
+    """Advise and build a control-room designation request when the search is stuck (both apps)."""
+    tr = next((t for t in audit.traces() if t.case_id == rec.case.case_id), None)
+    elapsed = (_time.time() - tr.opened_at) / 60 if tr else None
+    reason = designation_due(rec, refusals, elapsed)
+    if not reason:
+        return
+    st.markdown(f'<div class="sh-esc"><span class="sh-eyebrow">상황실 지정 요청 권고</span>{esc(reason)}. '
+                "개정 응급의료법에 따라 중앙응급의료상황실·119구급상황관리센터에 이송병원 지정을 요청할 수 있습니다. "
+                "요청 자료에는 환자 요약, 필요 역량, 거절 이력, 엔진 후보와 근거가 들어갑니다.</div>",
+                unsafe_allow_html=True)
+    st.write("")
+    if st.button("📣 상황실 지정 요청 자료 만들기", key=key, width="stretch"):
+        req = designation_request(rec, origin_name, tr.contacts if tr else [], hospitals, reason, elapsed, user)
+        audit.designation_request(rec.case.case_id, reason, [o.hospital.id for o in rec.options], user)
+        state["designation"] = req
+    req = state.get("designation")
+    if req and req["case_id"] == rec.case.case_id:
+        st.code(format_request(req), language=None, wrap_lines=True)
+        st.download_button("요청 자료 다운로드 (.json)", json.dumps(req, ensure_ascii=False, indent=2),
+                           file_name=f"{req['case_id']}_designation_request.json", mime="application/json",
+                           key=f"{key}_dl", width="stretch")
 
 
 def synthetic_only(page: str) -> None:

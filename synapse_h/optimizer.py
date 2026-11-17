@@ -20,7 +20,7 @@ import numpy as np
 from scipy.optimize import linear_sum_assignment
 
 from .capabilities import PATHWAYS, required_capabilities
-from .data import travel_minutes
+from .data import air_minutes, travel_minutes
 from .models import (CAPABILITY_LABELS, CaseRecord, Excluded, Hospital, Origin, RankedOption,
                      Recommendation)
 from .readiness import CONFIDENCE_KO, UNVERIFIABLE_MIN, predict_readiness
@@ -35,6 +35,9 @@ SAFETY_RULES = {
     # hospital by more than the guardrail are escalated, not just annotated.
     "high_acuity_ktas_max": 2,
     "travel_guardrail_min": 10.0,
+    # High-acuity patients whose best capable hospital is this far by road get a
+    # prompt to consider air transfer (the 2026-10 Anseong case flew 150 km).
+    "long_transfer_min": 40.0,
 }
 TRAVEL_GUARDRAIL_MIN = SAFETY_RULES["travel_guardrail_min"]
 
@@ -159,7 +162,9 @@ def rank_destinations(case: CaseRecord, network: list[Hospital], origin: Origin,
     if not options:
         escalate = True
         esc_reason = (f"'{PATHWAYS[case.pathway].label}' 경로의 필수 역량과 가용 병상을 갖춘 병원이 "
-                      "지역 네트워크에 없습니다. 의료지도(Medical Control)로 즉시 에스컬레이션하세요.")
+                      "지역 네트워크에 없습니다. 의료지도(Medical Control)로 즉시 에스컬레이션하고, "
+                      "중앙응급의료상황실·119구급상황관리센터에 이송병원 지정을 요청하세요. 지역 밖 병원과 "
+                      "항공 이송도 함께 검토하세요.")
     else:
         why = _why_top(options)
         nearest = min(c.travel_min for c in candidates)
@@ -176,6 +181,10 @@ def rank_destinations(case: CaseRecord, network: list[Hospital], origin: Origin,
             escalate = True
             esc_reason = (esc_reason + " " if esc_reason else "") + (
                 "1순위 추천의 불확실성이 임계값을 넘었습니다. 순위는 참고용이며 의료지도 확인 후 결정하세요.")
+        if case.ktas <= SAFETY_RULES["high_acuity_ktas_max"] and top.travel_min > SAFETY_RULES["long_transfer_min"]:
+            top.warnings.append(f"도로 이동 {top.travel_min:.0f}분 — 항공 이송(소방·닥터헬기) 검토, "
+                                f"헬기 추정 {air_minutes(origin, top.hospital):.0f}분 (가정값)")
+            safety_flags.append("long_transfer")
 
     if not options:
         safety_flags.append("no_eligible")

@@ -22,6 +22,9 @@ CAPABILITY_LABELS: dict[str, str] = {
     "PICU": "소아 중환자실",
     "endoscopy": "응급 내시경",
     "burn_unit": "화상 전문치료",
+    "obstetric_delivery": "분만실 (산과 응급)",
+    "obstetric_surgery": "응급 산과 수술 (제왕절개)",
+    "NICU": "신생아 중환자실 (NICU)",
 }
 
 

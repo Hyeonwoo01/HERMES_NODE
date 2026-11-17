@@ -122,6 +122,11 @@ class AuditLog:
         return self._add(case_id, kind, at=at, hospital=hospital_id, recommended_rank=recommended_rank,
                          override_reason=override_reason, mode=mode, user=user)
 
+    def designation_request(self, case_id: str, reason: str, candidates: list[str], user: str = "",
+                            at: float | None = None) -> dict:
+        """The user asked the control room to designate the receiving hospital."""
+        return self._add(case_id, "designation_request", at=at, reason=reason, candidates=candidates, user=user)
+
     def contact_outcome(self, case_id: str, hospital_id: str, accepted: bool, reason: str = "",
                         recommended_rank: int | None = None, at: float | None = None) -> dict:
         if recommended_rank is None:  # fall back to the rank recorded when the user chose this hospital
@@ -174,6 +179,7 @@ class AuditLog:
             "decisions": len(decisions),
             "override_rate": rate(sum(e["event"] == "override" for e in decisions), len(decisions)),
             "escalations": sum(t.escalated for t in traces),
+            "designation_requests": len({e["case_id"] for e in self.events if e["event"] == "designation_request"}),
             "contacted_cases": len(contacted),
             # First call accepted, whichever rank the user called first.
             "first_contact_accept": rate(sum(t.contacts[0]["accepted"] for t in contacted), len(contacted)),

@@ -56,6 +56,13 @@ PATHWAYS: dict[str, Pathway] = {
             ("hematemesis", "melena", "gi bleed", "variceal", "토혈", "흑색변", "위장관 출혈"),
         ),
         Pathway(
+            "obstetric",
+            "고위험 산과 응급 (조기양막파수·조기진통·분만 임박)",
+            frozenset({"obstetric_delivery", "obstetric_surgery", "NICU"}),
+            ("pregnant", "pregnancy", "rupture of membranes", "preterm labor", "weeks gestation",
+             "임신", "임산부", "산모", "양수", "조기진통", "분만"),
+        ),
+        Pathway(
             "burn",
             "중증 화상 (Major burn)",
             frozenset({"burn_unit", "ICU"}),

@@ -20,8 +20,8 @@ for p in (ROOT, ROOT / "app"):
 
 import streamlit as st  # noqa: E402
 
-from common import (CSS, INK, auth_enabled, current_user, esc, extract, header, llm_extractor,  # noqa: E402
-                    make_audit, require_login)
+from common import (CSS, INK, auth_enabled, current_user, designation_panel, esc, extract, header,  # noqa: E402
+                    llm_extractor, make_audit, require_login)
 from synapse_h.capabilities import PATHWAYS, required_capabilities  # noqa: E402
 from synapse_h.data import SCENARIOS, default_network, origins, travel_minutes  # noqa: E402
 from synapse_h.intake import FIELD_LABELS, REQUIRED_FIELDS, build_case  # noqa: E402
@@ -128,7 +128,7 @@ def input_view():
     tab_note, tab_form = st.tabs(["의뢰 메모로 입력", "항목별 직접 입력"])
 
     with tab_note:
-        sample = st.pills("예시 불러오기", ["stroke", "trauma", "pediatric", "stemi"],
+        sample = st.pills("예시 불러오기", ["stroke", "trauma", "pediatric", "stemi", "obstetric"],
                           format_func=lambda k: SCEN[k]["title"].split(" (")[0], key="sample")
         if sample and M.get("sample") != sample:
             M.update(sample=sample, note=SCEN[sample]["note"], origin_id=SCEN[sample]["origin"])
@@ -271,6 +271,8 @@ def result_view():
         if not rec.options and st.button("📞 의료지도(Medical Control) 연락", type="primary", width="stretch"):
             ss.m_audit.decision(case.case_id, None, None, rec.escalation_reason, DEMO_MODE)
             go("done", outcome="escalated")
+    designation_panel(ss.m_audit, rec, ss.m_origins[case.origin_id].name, {h.id: h for h in ss.m_network},
+                      len(M["refused"]), clinician(), M, "m_designation")
 
     for o in rec.options:
         st.markdown(card(o), unsafe_allow_html=True)
