@@ -27,7 +27,9 @@ def test_capabilities_come_only_from_reported_fields(snap):
     assert {"thrombectomy", "neuro_ICU", "CTA", "cath_lab"} <= by["X9000001"].capabilities
     assert "burn_unit" not in by["X9000001"].capabilities  # 불가능
     assert "thrombectomy" not in by["X9000004"].capabilities  # 정보미제공 -> not granted
-    assert "trauma_surgery" not in set().union(*(h.capabilities for h in snap.hospitals))  # not in the API
+    trauma = {h.id for h in snap.hospitals if "trauma_surgery" in h.capabilities}
+    assert trauma == {"X9000003"}  # only from the trauma-centre list
+    assert any("외상센터 목록 조회: 1곳" in n for n in snap.notes)
     assert "뇌경색 재관류중재술 수용" in snap.unknown["X9000004"]
 
 
@@ -58,7 +60,7 @@ def test_trauma_needs_a_regional_designation_list():
     designated = build_network(*args, capability_overrides={"X9000003": {"trauma_surgery"}})
     assert not any("trauma_surgery" in h.capabilities for h in plain.hospitals)
     h = next(h for h in designated.hospitals if h.id == "X9000003")
-    assert "trauma_surgery" in h.capabilities and "지역 지정 목록" in h.notes["trauma"]
+    assert "trauma_surgery" in h.capabilities and "외상센터 목록" in h.notes["trauma"]
 
 
 def test_provider_errors_are_raised():

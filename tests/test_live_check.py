@@ -31,8 +31,8 @@ def two_region_client():
         op = url.rsplit("/", 1)[-1]
         region = params.get("Q0") or params.get("STAGE1")
         part = {"getEgytListInfoInqire": "dir", "getEmrrmRltmUsefulSckbdInfoInqire": "beds",
-                "getSrsillDissAceptncPosblInfoInqire": "sev"}[op]
-        return _xml(data[region][part])
+                "getSrsillDissAceptncPosblInfoInqire": "sev", "getStrmListInfoInqire": "trauma"}[op]
+        return _xml(data[region].get(part, []))
 
     return NEMCClient("k", fetch=fetch)
 

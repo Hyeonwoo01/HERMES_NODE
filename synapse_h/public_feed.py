@@ -82,7 +82,10 @@ CAPABILITY_SOURCES: dict[str, tuple[str, str, str]] = {
     "pediatric_ED": ("hv28", "count", "응급실 소아 병상 가용"),
 }
 # Capabilities with no field in this API; only a regional override list can grant them.
-NOT_IN_API = {"trauma_surgery": "외상센터 지정 여부", "PICU": "소아 중환자실"}
+# Capabilities granted from a list rather than a per-hospital field: trauma centres come from the
+# trauma-centre list operation; PICU is not in this service and needs a regional designation list.
+NOT_IN_API = {"PICU": "소아 중환자실"}
+LIST_LABELS = {"trauma_surgery": "외상센터 목록", "PICU": "지역 지정 목록 (소아 중환자실)"}
 
 PATHWAY_EVIDENCE = {
     "stroke": ("thrombectomy", "neuro_ICU", "CTA"),
@@ -241,6 +244,7 @@ class Snapshot:
     skipped: list[str] = field(default_factory=list)
     source: str = SOURCE_LABEL
     regions: dict[str, str] = field(default_factory=dict)  # hpid -> 시도 it was fetched for
+    notes: list[str] = field(default_factory=list)
 
 
 def _project(lat: float, lon: float, lat0: float, lon0: float) -> tuple[float, float]:
@@ -301,7 +305,7 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
                     evidence[cap] = f"{label} {n}"
         for cap in overrides.get(hpid, set()):
             caps.add(cap)
-            evidence[cap] = f"지역 지정 목록 ({NOT_IN_API.get(cap, cap)})"
+            evidence[cap] = LIST_LABELS.get(cap, "지역 지정 목록")
         er_beds, er_base = to_int(row.get("hvec")), to_int(row.get("hvs01"))
         if er_beds is None:
             missing.append("응급실 일반 병상")
@@ -347,14 +351,30 @@ def load_region(client: NEMCClient, sido: str, sigungu: str = "", now: datetime 
 
 def load_regions(client: NEMCClient, sidos: list[str], sigungu: str = "", now: datetime | None = None,
                  capability_overrides: dict[str, set[str]] | None = None,
-                 extra_origins: dict[str, tuple[str, float, float]] | None = None) -> Snapshot:
-    """Several 시도 in one network, so transfers across provincial borders can be ranked."""
+                 extra_origins: dict[str, tuple[str, float, float]] | None = None,
+                 include_trauma: bool = True) -> Snapshot:
+    """Several 시도 in one network, so transfers across provincial borders can be ranked.
+
+    Trauma centres are read from the trauma-centre list; if that call fails the network is
+    still built, without trauma capability, and the snapshot says so in ``notes``."""
     directory, beds, severe = [], [], []
+    overrides = {k: set(v) for k, v in (capability_overrides or {}).items()}
+    notes = []
     for sido in sidos:
         directory += client.directory(sido, sigungu)
         beds += [{**b, "_sido": sido} for b in client.beds(sido, sigungu)]
         severe += client.severe(sido, sigungu)
-    return build_network(directory, beds, severe, now, capability_overrides, extra_origins)
+    if include_trauma:
+        try:
+            centres = {i["hpid"] for sido in sidos for i in client.trauma_centers(sido, sigungu) if i.get("hpid")}
+            for hpid in centres:
+                overrides.setdefault(hpid, set()).add("trauma_surgery")
+            notes.append(f"외상센터 목록 조회: {len(centres)}곳을 외상 수술 역량으로 반영")
+        except (PublicFeedError, OSError) as exc:
+            notes.append(f"외상센터 목록을 불러오지 못해 외상 역량 없이 계산: {exc}")
+    snap = build_network(directory, beds, severe, now, overrides, extra_origins)
+    snap.notes = notes
+    return snap
 
 
 def sample_client() -> NEMCClient:

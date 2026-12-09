@@ -21,8 +21,9 @@ st.markdown(
 with st.expander("공공데이터에 없는 값과 처리 방법"):
     st.markdown("\n".join(f"- {a}" for a in ASSUMPTIONS))
     st.markdown("- '정보미제공'이거나 빈 역량은 **없는 것으로** 처리합니다. 데이터가 비어서 병원이 후보가 되는 일은 없습니다.\n"
-                "- 이 API에 없는 역량: " + ", ".join(NOT_IN_API.values()) +
-                " → 배포 Secrets의 지역 지정 목록(`TRAUMA_CENTERS`, `PICU_HOSPITALS`)으로만 추가합니다.\n"
+                "- 외상 수술 역량은 같은 서비스의 외상센터 목록으로 반영합니다. 이 API에 없는 역량("
+                + ", ".join(NOT_IN_API.values()) + ")은 배포 Secrets의 `PICU_HOSPITALS` 목록으로만 추가합니다.\n"
+                "- 병상 수를 보고하지 않은 역량은 후보에 남기되 '통화로 확인'으로 표시하고 순위를 낮춥니다.\n"
                 "- 60분 넘게 갱신되지 않은 병원은 추천에서 제외됩니다.")
 
 if not can("load_live_data"):
@@ -66,7 +67,8 @@ snap = ss.get("live_snapshot")
 if snap is not None:
     kind = ss.get("live_kind")
     st.caption(("합성 샘플 응답 (공공데이터 형식, 가상 병원)" if kind == "sample" else snap.source)
-               + f" · 불러온 시각 {snap.fetched_at:%H:%M:%S} UTC · 병원 {len(snap.hospitals)}곳")
+               + f" · 불러온 시각 {snap.fetched_at:%H:%M:%S} UTC · 병원 {len(snap.hospitals)}곳"
+               + "".join(f" · {n}" for n in getattr(snap, "notes", [])))
     st.dataframe(pd.DataFrame([{
         "병원": h.name, "등급": h.tier, "응급실 가용": h.beds_available, "부하(추정)": f"{h.load:.0%}",
         "갱신(분 전)": round(h.feed_age_min), "역량": ", ".join(CAPABILITY_LABELS[c] for c in sorted(h.capabilities)),

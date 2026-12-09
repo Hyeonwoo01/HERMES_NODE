@@ -183,7 +183,7 @@ def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: dat
                         ("median_age_min", "갱신 경과 중앙값(분)"),
                         ("obstetric_reported", "산과 3종 모두 보고"),
                         ("mean_missing_fields", "병원당 정보미제공 항목")])
-    lines += ["", "역량별 보고 현황 (정보미제공은 '없음'으로 처리):", ""]
+    lines += ["", "역량별 보고 현황 (중증질환 수용 항목의 정보미제공은 제외, 병상 수 미보고는 '통화로 확인' 후보):", ""]
     lines += _table([{**x, "not_reported_rate": None if x["not_reported_rate"] is None
                       else f"{x['not_reported_rate']:.0%}"} for x in rates],
                     [("capability", "역량"), ("available", "가능"), ("not_available", "불가"),
@@ -232,6 +232,7 @@ def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: dat
         "- 지금 보고된 데이터로 계산했습니다. 사건 당일 새벽의 병원 상황을 재현한 것이 아닙니다.",
         "- '가능'은 병원이 스스로 보고한 값이며 실제 수용을 보장하지 않습니다. 수용률·응답 시간은 가정값입니다.",
         "- 도로 시간은 직선거리 × 1.3 ÷ 45km/h, 헬기는 준비 15분 + 직선거리 ÷ 200km/h로 추정했습니다.",
-        "- 정보미제공을 '없음'으로 처리하므로, 보고율이 낮은 지역은 후보가 실제보다 적게 나올 수 있습니다.",
+        "- 중증질환 수용 항목의 정보미제공은 '없음'으로 처리하므로, 보고율이 낮은 지역은 후보가 실제보다 적게 나올 수 있습니다.",
+        "- 병상 수를 보고하지 않은 역량은 후보에 남기되 '통화로 확인'으로 표시하므로, 그 후보는 통화 전까지 확정이 아닙니다.",
     ]
     return "\n".join(lines) + "\n"
