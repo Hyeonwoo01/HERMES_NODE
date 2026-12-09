@@ -190,17 +190,25 @@ class Snapshot:
     unknown: dict[str, list[str]] = field(default_factory=dict)  # hpid -> fields reported as unknown
     skipped: list[str] = field(default_factory=list)
     source: str = SOURCE_LABEL
+    regions: dict[str, str] = field(default_factory=dict)  # hpid -> 시도 it was fetched for
 
 
 def _project(lat: float, lon: float, lat0: float, lon0: float) -> tuple[float, float]:
-    """Equirectangular projection to km around the region centre (fine at city scale)."""
+    """Equirectangular projection to km around the centre of the loaded area.
+
+    Distance error stays within a few percent across a few hundred kilometres, which is
+    well inside the error of the straight-line travel estimate itself."""
     return ((lon - lon0) * 111.32 * math.cos(math.radians(lat0)), (lat - lat0) * 110.57)
 
 
 def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
                   now: datetime | None = None,
-                  capability_overrides: dict[str, set[str]] | None = None) -> Snapshot:
-    """Join the three feeds into Hospital records the ranking engine can use."""
+                  capability_overrides: dict[str, set[str]] | None = None,
+                  extra_origins: dict[str, tuple[str, float, float]] | None = None) -> Snapshot:
+    """Join the three feeds into Hospital records the ranking engine can use.
+
+    ``extra_origins`` adds referring locations that are not emergency departments
+    ({id: (name, lat, lon)}), e.g. where a past case started."""
     now = now or datetime.now(timezone.utc)
     overrides = capability_overrides or {}
     coords = {}
@@ -214,9 +222,11 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
     lon0 = sum(c[2] for c in coords.values()) / len(coords)
     sev = {s.get("hpid"): s for s in severe}
 
-    hospitals, unknown, skipped = [], {}, []
+    hospitals, unknown, skipped, regions = [], {}, [], {}
     for b in beds:
         hpid = b.get("hpid")
+        if hpid in regions:  # the same hospital listed for two regions
+            continue
         if hpid not in coords:
             skipped.append(f"{b.get('dutyName', hpid)}: 좌표 없음")
             continue
@@ -258,13 +268,17 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
             feed_age_min=round(max(0.0, age_min), 1), notes=notes, source=SOURCE_LABEL,
             updated_at=updated.isoformat() if updated else "", assumed=ASSUMPTIONS,
         ))
+        regions[hpid] = b.get("_sido", "")
         if missing:
             unknown[hpid] = missing
     origins = {}
     for hpid, (info, lat, lon) in coords.items():
         x, y = _project(lat, lon, lat0, lon0)
         origins[hpid] = Origin(hpid, f"{_clean(info.get('dutyName'))} (의뢰기관)", round(x, 2), round(y, 2))
-    return Snapshot(hospitals, origins, now, unknown, skipped)
+    for oid, (name, lat, lon) in (extra_origins or {}).items():
+        x, y = _project(lat, lon, lat0, lon0)
+        origins[oid] = Origin(oid, name, round(x, 2), round(y, 2))
+    return Snapshot(hospitals, origins, now, unknown, skipped, regions=regions)
 
 
 def to_float(v) -> float | None:
@@ -276,8 +290,19 @@ def to_float(v) -> float | None:
 
 def load_region(client: NEMCClient, sido: str, sigungu: str = "", now: datetime | None = None,
                 capability_overrides: dict[str, set[str]] | None = None) -> Snapshot:
-    return build_network(client.directory(sido, sigungu), client.beds(sido, sigungu),
-                         client.severe(sido, sigungu), now, capability_overrides)
+    return load_regions(client, [sido], sigungu, now, capability_overrides)
+
+
+def load_regions(client: NEMCClient, sidos: list[str], sigungu: str = "", now: datetime | None = None,
+                 capability_overrides: dict[str, set[str]] | None = None,
+                 extra_origins: dict[str, tuple[str, float, float]] | None = None) -> Snapshot:
+    """Several 시도 in one network, so transfers across provincial borders can be ranked."""
+    directory, beds, severe = [], [], []
+    for sido in sidos:
+        directory += client.directory(sido, sigungu)
+        beds += [{**b, "_sido": sido} for b in client.beds(sido, sigungu)]
+        severe += client.severe(sido, sigungu)
+    return build_network(directory, beds, severe, now, capability_overrides, extra_origins)
 
 
 def sample_client() -> NEMCClient:

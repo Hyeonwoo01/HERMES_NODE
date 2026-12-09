@@ -5,3 +5,4 @@ __pycache__/
 .coverage
 .streamlit/secrets.toml
 *.db
+live-out/

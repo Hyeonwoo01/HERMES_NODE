@@ -1,0 +1,45 @@
+name: Live data check
+
+# Manual run against the real NEMC public emergency API.
+# Needs the repository secret DATA_GO_KR_SERVICE_KEY (data.go.kr "Decoding" key).
+on:
+  workflow_dispatch:
+    inputs:
+      regions:
+        description: "시도 (쉼표로 구분)"
+        default: "경기도,서울특별시,충청남도,충청북도,전북특별자치도"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Check that the key is configured
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: |
+          if [ -z "$DATA_GO_KR_SERVICE_KEY" ]; then
+            echo "::error::Add the repository secret DATA_GO_KR_SERVICE_KEY (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+      - name: Load real data and replay the Anseong case
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          REGIONS: ${{ inputs.regions }}
+        run: python scripts/live_data_check.py --regions "$REGIONS" --out live-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-data-report
+          path: live-out
+          if-no-files-found: ignore
