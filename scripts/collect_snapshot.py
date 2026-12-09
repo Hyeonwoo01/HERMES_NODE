@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -58,6 +59,11 @@ def main() -> None:
             snap.notes.append(f"{sido} 메시지 조회 실패: {exc}")
     path = write_record(make_record(snap, messages), Path(args.out))
     print(f"{path.name}: 병원 {len(snap.hospitals)}곳, 메시지 {len(messages)}건, " + " · ".join(snap.notes))
+    # Field names and type codes only (no message text), to check the message format in the CI log.
+    keys = Counter(k for m in messages for k in m)
+    codes = Counter(str(m.get("symTypCod", "")).strip() for m in messages)
+    print("메시지 필드:", ", ".join(f"{k}({n})" for k, n in keys.most_common()))
+    print("메시지 유형:", ", ".join(f"{k or '-'}({n})" for k, n in codes.most_common(15)))
 
 
 if __name__ == "__main__":
