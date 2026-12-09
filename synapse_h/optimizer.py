@@ -26,6 +26,9 @@ from .models import (CAPABILITY_LABELS, CaseRecord, Excluded, Hospital, Origin, 
 from .readiness import CONFIDENCE_KO, UNVERIFIABLE_MIN, predict_readiness
 
 RETRY_PENALTY_MIN = 12.0  # failed contact + re-search when a destination refuses
+# A hospital that did not report a required capability stays a candidate but must be
+# confirmed by phone; each such capability costs this much (minutes-equivalent).
+UNVERIFIED_PENALTY_MIN = 10.0
 LOAD_SCALE = 10.0
 UNCERTAINTY_SCALE = 10.0
 # Safety rules. Values are engineering placeholders that a clinical safety
@@ -62,11 +65,19 @@ class Weights:
         return (self.travel, self.confirm, self.rejection, self.load, self.uncertainty)
 
 
+def needs_verification(case: CaseRecord, h: Hospital) -> frozenset[str]:
+    """Required capabilities the hospital did not report (eligible only after a phone check)."""
+    return frozenset((required_capabilities(case.pathway, case.age) - h.capabilities) & h.unverified)
+
+
 def eligibility(case: CaseRecord, h: Hospital, refused: set[str] | None = None) -> str | None:
-    """Return an exclusion reason, or None if the hospital is eligible."""
+    """Return an exclusion reason, or None if the hospital is eligible.
+
+    A capability the hospital reported as unavailable excludes it; one it did not
+    report (``Hospital.unverified``) does not, but ranks it lower and asks for a call."""
     if refused and h.id in refused:
         return "이번 케이스에서 수용 거절됨"
-    missing = required_capabilities(case.pathway, case.age) - h.capabilities
+    missing = required_capabilities(case.pathway, case.age) - h.capabilities - h.unverified
     if missing:
         return "필수 역량 없음: " + ", ".join(CAPABILITY_LABELS[c] for c in sorted(missing))
     if h.beds_available <= 0:
@@ -77,13 +88,13 @@ def eligibility(case: CaseRecord, h: Hospital, refused: set[str] | None = None) 
 
 
 def cost_terms(travel: float, h: Hospital, accept: float, uncertainty: float,
-               w: Weights) -> dict[str, float]:
+               w: Weights, unverified: int = 0) -> dict[str, float]:
     return {
         "travel": w.travel * travel,
         "confirm": w.confirm * h.confirm_delay_min,
         "rejection": w.rejection * (1 - accept) * RETRY_PENALTY_MIN,
         "load": w.load * h.load * LOAD_SCALE,
-        "uncertainty": w.uncertainty * uncertainty * UNCERTAINTY_SCALE,
+        "uncertainty": w.uncertainty * (uncertainty * UNCERTAINTY_SCALE + unverified * UNVERIFIED_PENALTY_MIN),
     }
 
 
@@ -141,9 +152,12 @@ def rank_destinations(case: CaseRecord, network: list[Hospital], origin: Origin,
             continue
         travel = travel_minutes(origin, h)
         r = predict_readiness(h, hour)
-        terms = cost_terms(travel, h, r.accept_prob, r.uncertainty, w)
+        verify = needs_verification(case, h)
+        terms = cost_terms(travel, h, r.accept_prob, r.uncertainty, w, len(verify))
         expected = travel + h.confirm_delay_min + (1 - r.accept_prob) * RETRY_PENALTY_MIN
         warnings = []
+        if verify:
+            warnings.append(", ".join(CAPABILITY_LABELS[c] for c in sorted(verify)) + " 보고 없음 — 통화로 확인")
         if r.stale:
             warnings.append(f"피드 {h.feed_age_min:.0f}분 전 갱신 — 하향 가중 적용")
         if r.confidence == "low":
@@ -176,6 +190,8 @@ def rank_destinations(case: CaseRecord, network: list[Hospital], origin: Origin,
             escalate = True
             esc_reason = (f"고위험 환자(Pre-KTAS {case.ktas})의 1순위가 가장 가까운 적합 병원보다 {extra:.0f}분 더 "
                           "멉니다. 이 순위를 그대로 따르지 말고 의료지도 확인 후 결정하세요.")
+        if needs_verification(case, top.hospital):
+            safety_flags.append("unverified_capability")
         if top.readiness.confidence == "low":
             safety_flags.append("low_confidence")
             escalate = True
@@ -236,7 +252,8 @@ def _cost_table(cases, network, origins_by_id, w, hour):
                 continue
             travel = travel_minutes(origin, h)
             r = predict_readiness(h, hour)
-            cost[i, j] = sum(cost_terms(travel, h, r.accept_prob, r.uncertainty, w).values())
+            verify = len(needs_verification(c, h))
+            cost[i, j] = sum(cost_terms(travel, h, r.accept_prob, r.uncertainty, w, verify).values())
             meta[i, j] = (travel, r.accept_prob)
     ranks = np.argsort(np.argsort(cost, axis=1), axis=1) + 1
     return cost, meta, ranks

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample in the provider's response format (외상센터 목록). Invented facility; not real data. -->
+<response>
+  <header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+  <body>
+    <items>
+      <item><hpid>X9000003</hpid><dutyName>가상 서부대학교병원</dutyName><dutyAddr>가상시 가상구 3</dutyAddr><wgs84Lat>37.6950</wgs84Lat><wgs84Lon>126.7150</wgs84Lon></item>
+    </items>
+    <numOfRows>100</numOfRows><pageNo>1</pageNo><totalCount>1</totalCount>
+  </body>
+</response>

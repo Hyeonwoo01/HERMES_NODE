@@ -23,17 +23,28 @@ import statistics
 from collections import Counter
 from datetime import datetime
 
+from .capabilities import PATHWAYS
 from .data import air_minutes
 from .designation import designation_due
 from .intake import build_case
 from .models import Origin
-from .optimizer import rank_destinations
+from .optimizer import needs_verification, rank_destinations
 from .public_feed import CAPABILITY_SOURCES, Snapshot
 from .readiness import STALE_THRESHOLD_MIN, UNVERIFIABLE_MIN
 
 ANSEONG = ("ANSEONG", "경기 안성시청 부근 (2026-10 사례 출발지, 좌표 근사)", 37.0079, 127.2797)
 ANSEONG_CASE = dict(age=34, sex="female", pathway="obstetric", ktas=2, onset_min=40,
                     sbp=118, dbp=72, hr=96, spo2=98)
+# One representative severe patient per pathway, all starting from Anseong.
+PATHWAY_CASES = {
+    "stroke": dict(age=72, sex="male", pathway="stroke", ktas=2, onset_min=43, sbp=160, dbp=90, hr=92, spo2=96),
+    "stemi": dict(age=58, sex="male", pathway="stemi", ktas=2, onset_min=120, sbp=100, dbp=70, hr=110, spo2=94),
+    "trauma": dict(age=40, sex="male", pathway="trauma", ktas=1, onset_min=25, sbp=82, dbp=50, hr=128, spo2=91,
+                   gcs=7),
+    "gi_bleed": dict(age=55, sex="female", pathway="gi_bleed", ktas=2, onset_min=90, sbp=96, dbp=60, hr=118,
+                     spo2=97),
+    "obstetric": ANSEONG_CASE,
+}
 OBSTETRIC_LABELS = [CAPABILITY_SOURCES[c][2] for c in ("obstetric_delivery", "obstetric_surgery", "NICU")]
 
 
@@ -111,6 +122,33 @@ def replay_anseong(snap: Snapshot, origin_id: str = ANSEONG[0], top_k: int = 5) 
     }
 
 
+def replay_pathways(snap: Snapshot, origin_id: str = ANSEONG[0]) -> list[dict]:
+    """How many hospitals each pathway can use from the origin, with and without phone checks."""
+    origin = snap.origins[origin_id]
+    rows = []
+    for key, values in PATHWAY_CASES.items():
+        case = build_case(f"REPLAY-{key}", origin_id, values)
+        rec = rank_destinations(case, snap.hospitals, origin, top_k=len(snap.hospitals) or 1)
+        verify = [o for o in rec.options if needs_verification(case, o.hospital)]
+        top = rec.options[0] if rec.options else None
+        missing = Counter()
+        for e in rec.excluded:
+            if e.reason.startswith("필수 역량 없음"):
+                missing.update(e.reason.split(": ", 1)[1].split(", "))
+        rows.append({
+            "pathway": PATHWAYS[key].label.split(" (")[0],
+            "eligible": len(rec.options),
+            "needs_call": len(verify),
+            "strict": len(rec.options) - len(verify),
+            "top": top.hospital.name if top else "없음",
+            "top_road": top.travel_min if top else None,
+            "top_air": air_minutes(origin, top.hospital) if top else None,
+            "top_call": ("예" if top and needs_verification(case, top.hospital) else "아니오") if top else "—",
+            "main_gap": ", ".join(f"{k} {v}" for k, v in missing.most_common(2)) or "—",
+        })
+    return rows
+
+
 def _table(rows: list[dict], cols: list[tuple[str, str]]) -> list[str]:
     def cell(v):
         if v is None:
@@ -123,7 +161,8 @@ def _table(rows: list[dict], cols: list[tuple[str, str]]) -> list[str]:
     return out
 
 
-def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: datetime) -> str:
+def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: datetime,
+                  notes: list[str] | None = None) -> str:
     q = quality_by_region(snap)
     rates = capability_rates(snap)
     r = replay_anseong(snap)
@@ -133,6 +172,7 @@ def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: dat
         f"- 데이터: {'합성 샘플 응답 (점검 스크립트 확인용)' if kind == 'sample' else snap.source}",
         f"- 불러온 시각: {fetched_at:%Y-%m-%d %H:%M} UTC · 시도: {', '.join(regions)}",
         f"- 병상을 보고한 응급의료기관 {len(snap.hospitals)}곳 · 좌표가 없어 뺀 곳 {len(snap.skipped)}곳",
+        *[f"- {n}" for n in (notes or [])],
         "",
         "## 1. 데이터 품질",
         "",
@@ -150,7 +190,19 @@ def render_report(snap: Snapshot, regions: list[str], kind: str, fetched_at: dat
                      ("not_reported", "정보미제공"), ("not_reported_rate", "정보미제공 비율")])
     lines += [
         "",
-        "## 2. 2026-10 안성 산모 사례 재실행 (현재 데이터)",
+        "## 2. 경로별 후보 (안성 출발, 현재 데이터)",
+        "",
+        "병상 수를 보고하지 않은 역량은 '통화로 확인' 후보로 남기고 순위를 낮춥니다. 병원이 '불가'로 보고했거나 "
+        "중증질환 수용 항목이 정보미제공이면 제외합니다.",
+        "",
+    ]
+    lines += _table(replay_pathways(snap), [
+        ("pathway", "경로"), ("eligible", "후보"), ("needs_call", "그중 통화 확인 필요"),
+        ("strict", "확인 없이 쓸 수 있는 병원"), ("top", "1순위"), ("top_road", "도로(분)"),
+        ("top_air", "헬기(분)"), ("top_call", "1순위 확인 필요"), ("main_gap", "가장 많이 부족한 역량 (병원 수)")])
+    lines += [
+        "",
+        "## 3. 2026-10 안성 산모 사례 재실행 (현재 데이터)",
         "",
         f"출발지: {r['origin']} · 환자: 34세 여, 임신 35주, 조기양막파수 의심, Pre-KTAS 2 · "
         "필요 역량: 분만실, 응급 산과 수술, 신생아 중환자실",

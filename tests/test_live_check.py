@@ -71,3 +71,20 @@ def test_report_and_script_run_offline(tmp_path):
     missing_key = subprocess.run([sys.executable, "scripts/live_data_check.py", "--out", str(tmp_path)],
                                  cwd=ROOT, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin"})
     assert missing_key.returncode != 0 and "DATA_GO_KR_SERVICE_KEY" in missing_key.stderr
+
+
+def test_pathway_replay_counts_strict_and_call_first_candidates(tmp_path):
+    from synapse_h.live_check import replay_pathways
+
+    client = sample_client()
+    overrides = {i["hpid"]: {"trauma_surgery"} for i in client.trauma_centers("경기도")}
+    assert overrides == {"X9000003": {"trauma_surgery"}}
+    snap = load_regions(client, ["경기도"], capability_overrides=overrides, extra_origins={ANSEONG[0]: ANSEONG[1:]})
+    rows = {r["pathway"]: r for r in replay_pathways(snap)}
+    assert rows["중증 외상"]["eligible"] == 1 and rows["중증 외상"]["top"] == "가상 서부대학교병원"
+    for r in rows.values():
+        assert r["eligible"] == r["strict"] + r["needs_call"]
+    out = subprocess.run([sys.executable, "scripts/live_data_check.py", "--sample", "--out", str(tmp_path)],
+                         cwd=ROOT, capture_output=True, text=True)
+    report = (tmp_path / "live_data_report.md").read_text(encoding="utf-8")
+    assert out.returncode == 0 and "경로별 후보" in report and "외상센터 목록" in report and "1곳" in report

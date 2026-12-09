@@ -47,6 +47,7 @@ class Hospital:
     source: str = "synthetic"  # where the values came from
     updated_at: str = ""  # provider's own update time (ISO), when known
     assumed: tuple[str, ...] = ()  # values filled with assumptions rather than data
+    unverified: frozenset[str] = frozenset()  # capabilities the feed did not report: confirm by phone
 
     def has(self, caps: set[str] | frozenset[str]) -> bool:
         return set(caps).issubset(self.capabilities)

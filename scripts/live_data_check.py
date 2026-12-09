@@ -45,14 +45,23 @@ def main() -> None:
 
     now = datetime.now(timezone.utc)
     origin = {ANSEONG[0]: ANSEONG[1:]}
+    notes, overrides = [], {}
+    try:  # trauma-centre designation comes from a separate list operation
+        for sido in regions:
+            for item in client.trauma_centers(sido):
+                if item.get("hpid"):
+                    overrides[item["hpid"]] = {"trauma_surgery"}
+        notes.append(f"외상센터 목록(getStrmListInfoInqire): {len(overrides)}곳을 외상 수술 역량으로 반영")
+    except (PublicFeedError, OSError) as exc:
+        notes.append(f"외상센터 목록을 불러오지 못해 외상 역량 없이 계산: {exc}")
     try:
-        snap = load_regions(client, regions, now=now, extra_origins=origin)
+        snap = load_regions(client, regions, now=now, capability_overrides=overrides, extra_origins=origin)
     except PublicFeedError as exc:
         sys.exit(f"공공데이터를 불러오지 못했습니다: {exc}")
     except OSError as exc:
         sys.exit(f"공공데이터포털에 연결하지 못했습니다: {type(exc).__name__}: {getattr(exc, 'reason', exc)}")
 
-    report = render_report(snap, regions, kind, now)
+    report = render_report(snap, regions, kind, now, notes)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "live_data_report.md").write_text(report, encoding="utf-8")

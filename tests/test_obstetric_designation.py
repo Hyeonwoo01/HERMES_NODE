@@ -86,3 +86,31 @@ def test_request_lists_refusals_candidates_and_is_audited():
     assert "이송병원 지정 요청" in text and "가용 병상 없음" in text and "참고용" in text
     log.designation_request(case.case_id, reason, [o.hospital.id for o in rec.options], "kim", at=300)
     assert log.metrics()["designation_requests"] == 1 and log.metrics()["cases"] == 1
+
+
+def test_unreported_bed_counts_keep_a_hospital_as_a_call_first_candidate():
+    from dataclasses import replace
+
+    net, org = default_network(), origins()["O1"]
+    stroke = build_case("S-1", "O1", dict(age=72, sex="male", pathway="stroke", ktas=2, onset_min=43,
+                                          sbp=160, dbp=90, hr=92, spo2=96))
+    # H1 stops reporting neuro-ICU beds; H2 reports none available (a real "no").
+    net = [replace(h, capabilities=h.capabilities - {"neuro_ICU"}, unverified=frozenset({"neuro_ICU"}))
+           if h.id == "H1" else replace(h, capabilities=h.capabilities - {"neuro_ICU"}) if h.id == "H2" else h
+           for h in net]
+    rec = rank_destinations(stroke, net, org, top_k=99)
+    ids = [o.hospital.id for o in rec.options]
+    assert "H1" in ids and "H2" not in ids
+    h1 = next(o for o in rec.options if o.hospital.id == "H1")
+    assert any("통화로 확인" in w for w in h1.warnings)
+    base = rank_destinations(stroke, default_network(), org, top_k=99)
+    assert h1.cost > next(o for o in base.options if o.hospital.id == "H1").cost  # ranked lower than when reported
+    assert ("unverified_capability" in rec.safety_flags) == (rec.options[0].hospital.id == "H1")
+
+
+def test_public_feed_marks_missing_bed_counts_as_unverified():
+    snap = load_region(sample_client(), "가상도")
+    by = {h.id: h for h in snap.hospitals}
+    assert "neuro_ICU" in by["X9000004"].unverified  # hvcc empty in the sample
+    assert "neuro_ICU" not in by["X9000005"].unverified  # hvcc 0 is a reported "none available"
+    assert "NICU" not in by["X9000002"].unverified  # acceptance flags stay strict

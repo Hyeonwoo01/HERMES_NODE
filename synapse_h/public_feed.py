@@ -42,6 +42,7 @@ OPS = {
     "directory": "getEgytListInfoInqire",
     "beds": "getEmrrmRltmUsefulSckbdInfoInqire",
     "severe": "getSrsillDissAceptncPosblInfoInqire",
+    "trauma": "getStrmListInfoInqire",  # 외상센터 목록정보 조회
 }
 KST = ZoneInfo("Asia/Seoul")
 SOURCE_LABEL = "국립중앙의료원 응급의료정보 OpenAPI"
@@ -203,6 +204,9 @@ class NEMCClient:
     def severe(self, sido: str, sigungu: str = "") -> list[dict]:
         return self._all("severe", {"STAGE1": sido, "STAGE2": sigungu})
 
+    def trauma_centers(self, sido: str, sigungu: str = "") -> list[dict]:
+        return self._all("trauma", {"Q0": sido, "Q1": sigungu})
+
 
 def parse_hvidate(v: str) -> datetime | None:
     try:
@@ -261,7 +265,7 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
             continue
         info, lat, lon = coords[hpid]
         row = {**b, **sev.get(hpid, {})}
-        caps, evidence, missing = set(), {}, []
+        caps, evidence, missing, unverified = set(), {}, [], set()
         for cap, (key, kind, label) in CAPABILITY_SOURCES.items():
             if kind == "flag":
                 ok = flag(row.get(key))
@@ -272,8 +276,9 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
                     evidence[cap] = label
             else:
                 n = to_int(row.get(key))
-                if n is None:
+                if n is None:  # an unreported bed count: keep as a candidate, confirm by phone
                     missing.append(label)
+                    unverified.add(cap)
                 elif n > 0:
                     caps.add(cap)
                     evidence[cap] = f"{label} {n}"
@@ -296,6 +301,7 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
             load=round(min(1.0, max(0.0, load)), 2), confirm_delay_min=ASSUMED_CONFIRM_MIN,
             feed_age_min=round(max(0.0, age_min), 1), notes=notes, source=SOURCE_LABEL,
             updated_at=updated.isoformat() if updated else "", assumed=ASSUMPTIONS,
+            unverified=frozenset(unverified - caps),
         ))
         regions[hpid] = b.get("_sido", "")
         if missing:
@@ -336,11 +342,15 @@ def load_regions(client: NEMCClient, sidos: list[str], sigungu: str = "", now: d
 
 def sample_client() -> NEMCClient:
     """Client that answers from bundled synthetic XML in the provider's format (no network)."""
-    files = {op: (SAMPLES / f"nemc_{name}.xml").read_text(encoding="utf-8") for name, op in OPS.items()}
+    files = {op: (SAMPLES / f"nemc_{name}.xml").read_text(encoding="utf-8") for name, op in OPS.items()
+             if (SAMPLES / f"nemc_{name}.xml").exists()}
 
     def fetch(url: str, params: dict) -> str:
         now = datetime.now(KST)
+        op = url.rsplit("/", 1)[-1]
+        if op not in files:
+            raise PublicFeedError(f"샘플 응답 없음: {op}")
         return re.sub(r"NOW-(\d+)", lambda m: (now - timedelta(minutes=int(m.group(1)))).strftime("%Y%m%d%H%M%S"),
-                      files[url.rsplit("/", 1)[-1]])
+                      files[op])
 
     return NEMCClient("sample", fetch=fetch)

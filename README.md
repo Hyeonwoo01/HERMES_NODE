@@ -47,7 +47,7 @@ with unfamiliar phrasing.
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 76 automated tests and CI.
+decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 81 automated tests and CI.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
@@ -137,7 +137,7 @@ pytest --cov=synapse_h          # 엔진 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 76개(커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 81개(커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
@@ -154,6 +154,20 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
 
 규칙 기반은 틀린 값을 내지 않는 대신, 처음 보는 표현에서는 많이 비워 둡니다. LLM 추출기는 API 키를 넣고
 `--llm`으로 같은 표에 추가해 측정합니다 (아직 측정하지 않았습니다).
+
+### 실제 공공데이터로 확인한 것 (2026-12-09)
+
+국립중앙의료원 OpenAPI로 경기·서울·충남·충북·전북 응급의료기관 174곳을 받아 점검했습니다
+([보고서](results/live_data_2026-12-09_run3.md)).
+
+- **갱신은 빠릅니다.** 172곳이 15분 안에 갱신했고 갱신 경과 중앙값은 약 4분입니다.
+- **빈칸이 많습니다.** 신경계 중환자실 병상은 95%, NICU(저체중출생아 집중치료) 74%, 응급 분만 67%가 '정보미제공'이었습니다.
+  빈칸을 모두 '없음'으로 처리하면 뇌졸중 경로의 후보가 거의 사라져서, 보고되지 않은 **병상 수** 항목은 제외 대신
+  '통화로 확인' 후보로 남기고 순위를 낮추도록 바꿨습니다. 중증질환 수용 항목('불가'·정보미제공)은 그대로 제외합니다.
+- **지역 차이가 큽니다.** 산과 3종(분만·산과수술·NICU)을 모두 보고한 병원이 서울 23곳, 충남 2곳, 충북 0곳이었습니다.
+- **안성 산모 사례를 지금 데이터로 다시 돌리면** 받을 수 있는 병원이 23곳이고 1순위는 순천향대 천안병원(직선 26km)입니다.
+  실제 사건에서는 25곳이 모두 거절했습니다. 병원이 '가능'으로 보고한 것과 실제 수용은 다르다는 뜻이며, 수용 점수를 실제
+  수용·거절 기록으로 보정하기 전에는 순위를 확정적으로 쓰면 안 되는 이유입니다 (사건은 새벽, 점검은 오후 데이터입니다).
 
 ## 6. 실행
 
@@ -219,7 +233,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 76개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 81개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 
