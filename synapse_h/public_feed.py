@@ -140,23 +140,31 @@ def parse_items(xml_text: str) -> tuple[list[dict], int]:
 HEADERS = {"Accept": "application/xml", "User-Agent": "Mozilla/5.0 (compatible; SYNAPSE-H data check)"}
 
 
-def _redact(text: str, params: dict) -> str:
-    key = str(params.get("serviceKey", ""))
-    for form in {key, urllib.parse.quote(key, safe=""), urllib.parse.quote_plus(key)} - {""}:
-        text = text.replace(form, "***")
-    return text
-
-
 def urllib_fetch(url: str, params: dict, timeout: float = 15.0) -> str:
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers=HEADERS)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
             return resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
-        body = exc.read(300).decode("utf-8", "replace") if exc.fp else ""
-        hint = (" — 공공데이터포털이 이 서버의 접속을 막았을 수 있습니다 (해외 IP 차단 등). 국내 PC에서 실행해 보세요."
-                if exc.code == 403 else "")
-        raise PublicFeedError(f"HTTP {exc.code}{hint} 응답: {_redact(' '.join(body.split()), params)[:200]}") from None
+        body = exc.read(2000).decode("utf-8", "replace") if exc.fp else ""
+        reason = re.search(r"<returnReasonCode>\s*(\d+)", body)
+        if reason:
+            code = reason.group(1)
+            hint = GATEWAY_REASONS.get(code, "공공데이터포털 인증 오류")
+        else:
+            hint = "공공데이터포털이 요청을 거부했습니다" if exc.code == 403 else "공공데이터포털 응답 오류"
+            code = "-"
+        raise PublicFeedError(f"HTTP {exc.code}, 사유 코드 {code}: {hint}") from None
+
+
+# Gateway error codes from the data.go.kr guide (returnReasonCode).
+GATEWAY_REASONS = {
+    "20": "서비스 접근 거부 — 이 API의 활용신청이 승인되었는지 확인하세요",
+    "22": "일일 트래픽 초과 — 내일 다시 실행하세요",
+    "30": "등록되지 않은 서비스키 — Decoding 키인지, 앞뒤 공백이 없는지 확인하세요. 승인 직후라면 반영까지 기다린 뒤 다시 실행하세요",
+    "31": "활용 기간 만료 — 마이페이지에서 활용 기간을 연장하세요",
+    "32": "등록되지 않은 IP — 활용신청에 IP 제한이 있으면 해제하세요",
+}
 
 
 class NEMCClient:

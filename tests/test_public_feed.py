@@ -108,10 +108,11 @@ def test_http_errors_hide_the_key(monkeypatch):
 
     def boom(req, timeout):
         raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {},
-                                     io.BytesIO(b"<html>denied for key=SECRET%2BKEY SECRET+KEY</html>"))
+                                     io.BytesIO(b"<OpenAPI_ServiceResponse><returnReasonCode>30</returnReasonCode>"
+                                                b"<echo>SECRET%2BKEY SECRET+KEY</echo></OpenAPI_ServiceResponse>"))
 
     monkeypatch.setattr(public_feed.urllib.request, "urlopen", boom)
     with pytest.raises(PublicFeedError) as err:
         public_feed.urllib_fetch("https://example.invalid/op", {"serviceKey": "SECRET+KEY"})
     msg = str(err.value)
-    assert "HTTP 403" in msg and "SECRET" not in msg and "해외" in msg
+    assert "HTTP 403" in msg and "SECRET" not in msg and "코드 30" in msg and "Decoding" in msg
