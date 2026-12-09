@@ -129,3 +129,36 @@ def test_encoding_and_decoding_keys_send_the_same_request():
     NEMCClient(decoded, fetch=fetch).beds("경기도")
     NEMCClient(" ab%2Bcd%2Fef%3D%3D\n", fetch=fetch).beds("경기도")
     assert seen == [decoded, decoded]
+
+
+def test_connection_timeouts_are_retried(monkeypatch):
+    import io
+    import urllib.error
+
+    from synapse_h import public_feed
+
+    calls = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            self.close()
+
+    def flaky(req, timeout):
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise urllib.error.URLError("_ssl.c:1018: The handshake operation timed out")
+        return Resp(b"<ok/>")
+
+    monkeypatch.setattr(public_feed.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(public_feed.time, "sleep", lambda s: None)
+    assert public_feed.urllib_fetch("https://example.invalid/op", {"serviceKey": "k"}) == "<ok/>"
+    assert len(calls) == 3
+
+    calls.clear()
+    monkeypatch.setattr(public_feed.urllib.request, "urlopen",
+                        lambda req, timeout: (_ for _ in ()).throw(urllib.error.URLError("down")))
+    with pytest.raises(urllib.error.URLError):
+        public_feed.urllib_fetch("https://example.invalid/op", {"serviceKey": "k"})

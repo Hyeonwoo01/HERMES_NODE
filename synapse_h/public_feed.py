@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -141,12 +142,26 @@ def parse_items(xml_text: str) -> tuple[list[dict], int]:
 HEADERS = {"Accept": "application/xml", "User-Agent": "Mozilla/5.0 (compatible; SYNAPSE-H data check)"}
 
 
-def urllib_fetch(url: str, params: dict, timeout: float = 15.0) -> str:
+RETRY_DELAYS_S = (2, 5, 10)  # the portal is sometimes slow to complete the TLS handshake
+
+
+def urllib_fetch(url: str, params: dict, timeout: float = 30.0) -> str:
     req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers=HEADERS)
+    for attempt in range(len(RETRY_DELAYS_S) + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
+                return resp.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            _raise_http(exc)
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == len(RETRY_DELAYS_S):
+                raise
+            time.sleep(RETRY_DELAYS_S[attempt])
+    raise AssertionError("unreachable")
+
+
+def _raise_http(exc: "urllib.error.HTTPError") -> None:
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
-            return resp.read().decode("utf-8")
-    except urllib.error.HTTPError as exc:
         body = exc.read(2000).decode("utf-8", "replace") if exc.fp else ""
         reason = re.search(r"<returnReasonCode>\s*(\d+)", body)
         if reason:
@@ -156,6 +171,8 @@ def urllib_fetch(url: str, params: dict, timeout: float = 15.0) -> str:
             hint = "공공데이터포털이 요청을 거부했습니다" if exc.code == 403 else "공공데이터포털 응답 오류"
             code = "-"
         raise PublicFeedError(f"HTTP {exc.code}, 사유 코드 {code}: {hint}") from None
+    finally:
+        exc.close()
 
 
 # Gateway error codes from the data.go.kr guide (returnReasonCode).
