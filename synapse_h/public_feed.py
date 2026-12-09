@@ -161,7 +161,7 @@ def urllib_fetch(url: str, params: dict, timeout: float = 15.0) -> str:
 GATEWAY_REASONS = {
     "20": "서비스 접근 거부 — 이 API의 활용신청이 승인되었는지 확인하세요",
     "22": "일일 트래픽 초과 — 내일 다시 실행하세요",
-    "30": "등록되지 않은 서비스키 — Decoding 키인지, 앞뒤 공백이 없는지 확인하세요. 승인 직후라면 반영까지 기다린 뒤 다시 실행하세요",
+    "30": "등록되지 않은 서비스키 — 마이페이지의 키를 그대로 복사했는지 확인하세요. 승인 직후라면 반영까지 기다린 뒤 다시 실행하세요",
     "31": "활용 기간 만료 — 마이페이지에서 활용 기간을 연장하세요",
     "32": "등록되지 않은 IP — 활용신청에 IP 제한이 있으면 해제하세요",
 }
@@ -170,10 +170,14 @@ GATEWAY_REASONS = {
 class NEMCClient:
     def __init__(self, service_key: str, fetch: Fetch | None = None, base_url: str = BASE_URL,
                  rows: int = 100, max_pages: int = 10) -> None:
-        """``service_key`` is the *decoded* key from data.go.kr (urlencode is applied here)."""
+        """``service_key`` from data.go.kr, Decoding or Encoding form (urlencode is applied here).
+
+        A decoded key never contains '%', so a key with '%' is the Encoding form and is decoded
+        first; otherwise it would be encoded twice and rejected as unregistered."""
+        service_key = service_key.strip()
         if not service_key:
             raise PublicFeedError("서비스 키가 없습니다 (DATA_GO_KR_SERVICE_KEY)")
-        self.key = service_key
+        self.key = urllib.parse.unquote(service_key) if "%" in service_key else service_key
         self.fetch = fetch or urllib_fetch
         self.base_url = base_url
         self.rows = rows

@@ -115,4 +115,17 @@ def test_http_errors_hide_the_key(monkeypatch):
     with pytest.raises(PublicFeedError) as err:
         public_feed.urllib_fetch("https://example.invalid/op", {"serviceKey": "SECRET+KEY"})
     msg = str(err.value)
-    assert "HTTP 403" in msg and "SECRET" not in msg and "코드 30" in msg and "Decoding" in msg
+    assert "HTTP 403" in msg and "SECRET" not in msg and "코드 30" in msg and "복사" in msg
+
+
+def test_encoding_and_decoding_keys_send_the_same_request():
+    seen = []
+
+    def fetch(url, params):
+        seen.append(params["serviceKey"])
+        return "<response><header><resultCode>00</resultCode></header><body><items/><totalCount>0</totalCount></body></response>"
+
+    decoded = "ab+cd/ef=="
+    NEMCClient(decoded, fetch=fetch).beds("경기도")
+    NEMCClient(" ab%2Bcd%2Fef%3D%3D\n", fetch=fetch).beds("경기도")
+    assert seen == [decoded, decoded]
