@@ -98,3 +98,20 @@ def test_missing_coordinates_are_reported():
     assert [h.id for h in snap.hospitals] == ["A"] and snap.skipped == ["B병원: 좌표 없음"]
     with pytest.raises(PublicFeedError):
         build_network([], beds, [])
+
+
+def test_http_errors_hide_the_key(monkeypatch):
+    import io
+    import urllib.error
+
+    from synapse_h import public_feed
+
+    def boom(req, timeout):
+        raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {},
+                                     io.BytesIO(b"<html>denied for key=SECRET%2BKEY SECRET+KEY</html>"))
+
+    monkeypatch.setattr(public_feed.urllib.request, "urlopen", boom)
+    with pytest.raises(PublicFeedError) as err:
+        public_feed.urllib_fetch("https://example.invalid/op", {"serviceKey": "SECRET+KEY"})
+    msg = str(err.value)
+    assert "HTTP 403" in msg and "SECRET" not in msg and "해외" in msg

@@ -32,6 +32,12 @@ jobs:
             echo "::error::Add the repository secret DATA_GO_KR_SERVICE_KEY (Settings > Secrets and variables > Actions)."
             exit 1
           fi
+      - name: Network check (no key sent)
+        run: |
+          echo "Runner country: $(curl -s -m 10 https://ipinfo.io/country || echo unknown)"
+          code=$(curl -s -o body.txt -w "%{http_code}" -m 20 -A "Mozilla/5.0 (compatible; SYNAPSE-H data check)" \
+            "https://apis.data.go.kr/B552657/ErmctInfoInqireService/getEgytListInfoInqire?numOfRows=1" || echo 000)
+          echo "apis.data.go.kr without a key -> HTTP $code: $(head -c 200 body.txt | tr -s ' \n' ' ')"
       - name: Load real data and replay the Anseong case
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}

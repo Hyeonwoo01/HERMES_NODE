@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -136,10 +137,26 @@ def parse_items(xml_text: str) -> tuple[list[dict], int]:
     return items, total
 
 
+HEADERS = {"Accept": "application/xml", "User-Agent": "Mozilla/5.0 (compatible; SYNAPSE-H data check)"}
+
+
+def _redact(text: str, params: dict) -> str:
+    key = str(params.get("serviceKey", ""))
+    for form in {key, urllib.parse.quote(key, safe=""), urllib.parse.quote_plus(key)} - {""}:
+        text = text.replace(form, "***")
+    return text
+
+
 def urllib_fetch(url: str, params: dict, timeout: float = 15.0) -> str:
-    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"Accept": "application/xml"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
-        return resp.read().decode("utf-8")
+    req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
+            return resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        body = exc.read(300).decode("utf-8", "replace") if exc.fp else ""
+        hint = (" — 공공데이터포털이 이 서버의 접속을 막았을 수 있습니다 (해외 IP 차단 등). 국내 PC에서 실행해 보세요."
+                if exc.code == 403 else "")
+        raise PublicFeedError(f"HTTP {exc.code}{hint} 응답: {_redact(' '.join(body.split()), params)[:200]}") from None
 
 
 class NEMCClient:
