@@ -1,0 +1,47 @@
+name: Proxy study - analyze
+
+# Downloads every stored snapshot and compares engine rank 1 with the nearest capable
+# hospital (protocol: docs/STUDY_PUBLIC_PROXY.md). Runs daily and on demand.
+on:
+  schedule:
+    - cron: "41 22 * * *"  # 07:41 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Download snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p snaps
+          : > ids.txt
+          for page in $(seq 1 40); do
+            gh api "repos/$REPO/actions/artifacts?per_page=100&page=$page" > page.json
+            [ "$(jq '.artifacts | length' page.json)" -eq 0 ] && break
+            jq -r '.artifacts[] | select(.name | startswith("snapshot-")) | select(.expired | not) | .id' page.json >> ids.txt
+          done
+          echo "snapshot artifacts: $(wc -l < ids.txt)"
+          while read -r id; do
+            gh api "repos/$REPO/actions/artifacts/$id/zip" > a.zip && unzip -qo a.zip -d "snaps/$id"
+          done < ids.txt
+      - name: Analyze
+        run: python scripts/analyze_proxy_study.py --in snaps --out study-out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proxy-study-report
+          path: study-out

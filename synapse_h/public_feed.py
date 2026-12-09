@@ -44,6 +44,7 @@ OPS = {
     "beds": "getEmrrmRltmUsefulSckbdInfoInqire",
     "severe": "getSrsillDissAceptncPosblInfoInqire",
     "trauma": "getStrmListInfoInqire",  # 외상센터 목록정보 조회
+    "messages": "getEmrrmSrsillDissMsgInqire",  # 응급실 및 중증질환 메시지 조회 (hospital-posted blocks)
 }
 KST = ZoneInfo("Asia/Seoul")
 SOURCE_LABEL = "국립중앙의료원 응급의료정보 OpenAPI"
@@ -204,9 +205,9 @@ class NEMCClient:
         self.rows = rows
         self.max_pages = max_pages
 
-    def _all(self, op: str, params: dict) -> list[dict]:
+    def _all(self, op: str, params: dict, max_pages: int | None = None) -> list[dict]:
         out: list[dict] = []
-        for page in range(1, self.max_pages + 1):
+        for page in range(1, (max_pages or self.max_pages) + 1):
             query = {"serviceKey": self.key, "pageNo": page, "numOfRows": self.rows,
                      **{k: v for k, v in params.items() if v}}
             items, total = parse_items(self.fetch(f"{self.base_url}/{OPS[op]}", query))
@@ -226,6 +227,10 @@ class NEMCClient:
 
     def trauma_centers(self, sido: str, sigungu: str = "") -> list[dict]:
         return self._all("trauma", {"Q0": sido, "Q1": sigungu})
+
+    def messages(self, sido: str, max_pages: int = 3) -> list[dict]:
+        """Hospital-posted messages, e.g. that an ER or a severe-disease service cannot accept now."""
+        return self._all("messages", {"Q0": sido}, max_pages=max_pages)
 
 
 def parse_hvidate(v: str) -> datetime | None:

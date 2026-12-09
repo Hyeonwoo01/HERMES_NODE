@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic sample in the provider's response format (응급실 및 중증질환 메시지). Invented; not real data. -->
+<response>
+  <header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+  <body>
+    <items>
+      <item><hpid>X9000001</hpid><dutyName>가상 한울권역의료센터</dutyName><symTypCod>Y0111</symTypCod><symBlkMsg>분만실 수용 불가 (가상)</symBlkMsg><symBlkSttDtm>NOW-20</symBlkSttDtm></item>
+    </items>
+    <numOfRows>100</numOfRows><pageNo>1</pageNo><totalCount>1</totalCount>
+  </body>
+</response>

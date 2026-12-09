@@ -12,7 +12,7 @@
 - **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1OzAw6Q5lJDSag0QuHLZwj70hYXTljZ7O/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
-  [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정안](docs/PROPOSAL_REVISIONS.md)
+  [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험 계획](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정안](docs/PROPOSAL_REVISIONS.md)
 
 ## English summary
 
@@ -53,7 +53,7 @@ obstetric capability, the nearest 26 km away, yet 25 hospitals refused that nigh
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 82 automated tests and CI.
+decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 87 automated tests and CI.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
@@ -143,7 +143,7 @@ pytest --cov=synapse_h          # 엔진 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 82개(커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 87개(커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
@@ -187,6 +187,12 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
   뇌졸중은 빈칸을 '없음'으로 처리하면 확인 없이 쓸 수 있는 병원이 3곳뿐이고, 바꾼 뒤에도 후보 대부분이 신경계 중환자실을
   통화로 확인해야 합니다. 공공데이터만으로는 뇌졸중 수용 준비를 확정할 수 없다는 뜻이라, 통화 확인 단계는 빼면 안 됩니다.
   외상은 같은 서비스의 외상센터 목록 조회로 외상센터 10곳을 반영했습니다.
+
+### 진행 중: 공개 데이터 대리 지표 실험 (2026-12-09 ~ 12-23)
+
+엔진 1순위가 가장 가까운 적합 병원보다 30·60분 뒤에도 받을 수 있는 상태로 더 오래 남는지를, 30분마다 모은 실제 공공데이터로
+비교합니다. 질문·방법·판단 기준은 데이터를 보기 전에 [사전 등록 문서](docs/STUDY_PUBLIC_PROXY.md)에 고정했습니다.
+실제 수용률이 아니라 대리 지표이며, 결과는 좋든 나쁘든 그대로 이곳에 적습니다.
 
 ## 6. 실행
 
@@ -237,6 +243,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `synapse_h/audit_store.py`, `synapse_h/auth.py` | 추가 전용 SQLite 감사 저장소(해시 체인), 계정·역할·권한 |
 | `synapse_h/public_feed.py` | 국립중앙의료원 응급의료 OpenAPI 연동과 병원 데이터 변환 (`samples/`에 합성 응답) |
 | `synapse_h/live_check.py` | 실제 공공데이터 품질 점검과 경로별·안성 사례 재실행 |
+| `synapse_h/proxy_study.py` | 공개 데이터 대리 지표 실험 (스냅샷 기록, 엔진 vs 가장 가까운 병원 비교) |
 | `synapse_h/handoff.py` | 전원 의뢰 요약(SBAR) |
 | `synapse_h/designation.py` | 상황실 이송병원 지정 요청 기준과 요청 자료 |
 | `synapse_h/fhir.py` | FHIR R5 번들, KR Core 1.0.2(R4) 번들, 구조 자체 점검, R5 스키마 검증 |
@@ -252,7 +259,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 82개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 87개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 
