@@ -23,6 +23,7 @@ available, so a hospital is never made eligible by missing data.
 
 from __future__ import annotations
 
+import http.client
 import math
 import re
 import time
@@ -157,7 +158,8 @@ def urllib_fetch(url: str, params: dict, timeout: float = 30.0) -> str:
                 return resp.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
             _raise_http(exc)
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
+            # Includes "Remote end closed connection without response" (RemoteDisconnected).
             if attempt == len(RETRY_DELAYS_S):
                 raise
             time.sleep(RETRY_DELAYS_S[attempt])

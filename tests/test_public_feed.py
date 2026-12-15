@@ -134,6 +134,7 @@ def test_encoding_and_decoding_keys_send_the_same_request():
 
 
 def test_connection_timeouts_are_retried(monkeypatch):
+    import http.client
     import io
     import urllib.error
 
@@ -150,8 +151,10 @@ def test_connection_timeouts_are_retried(monkeypatch):
 
     def flaky(req, timeout):
         calls.append(timeout)
-        if len(calls) < 3:
+        if len(calls) == 1:
             raise urllib.error.URLError("_ssl.c:1018: The handshake operation timed out")
+        if len(calls) == 2:
+            raise http.client.RemoteDisconnected("Remote end closed connection without response")
         return Resp(b"<ok/>")
 
     monkeypatch.setattr(public_feed.urllib.request, "urlopen", flaky)

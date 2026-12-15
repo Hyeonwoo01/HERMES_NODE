@@ -1,10 +1,11 @@
 name: Proxy study - collect
 
-# Stores one snapshot of the live public emergency feed every 30 minutes
-# (protocol: docs/STUDY_PUBLIC_PROXY.md). Collection stops after STUDY_END.
+# Stores snapshots of the live public emergency feed (protocol: docs/STUDY_PUBLIC_PROXY.md).
+# GitHub runs scheduled workflows far less often than asked, so each run takes three
+# snapshots 30 minutes apart (now, +30, +60). Collection stops after STUDY_END.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "7 */2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,7 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 90
     env:
       STUDY_END: "2026-12-23"
     steps:
@@ -28,10 +29,10 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - run: pip install -r requirements.txt
-      - name: Collect a snapshot
+      - name: Collect snapshots (now, +30, +60 min)
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-        run: python scripts/collect_snapshot.py --out snapshots
+        run: python scripts/collect_snapshot.py --out snapshots --repeat 3 --interval-min 30
       - uses: actions/upload-artifact@v4
         with:
           name: snapshot-${{ github.run_id }}

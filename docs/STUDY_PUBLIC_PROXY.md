@@ -17,7 +17,7 @@
 |---|---|
 | 데이터 | 국립중앙의료원 전국 응급의료기관 정보 조회 서비스: 실시간 가용 병상, 중증질환자 수용 가능 정보, 응급의료기관 목록(좌표), 외상센터 목록, 응급실 및 중증질환 메시지 |
 | 지역 | 경기, 서울, 충남, 충북, 전북 |
-| 기간 | 2026-12-09 ~ 2026-12-23 (한국 시간), 30분마다 수집 (GitHub Actions 예약 실행, 실제 간격은 지연될 수 있음) |
+| 기간 | 2026-12-09 ~ 2026-12-23 (한국 시간), GitHub Actions 예약 실행마다 30분 간격 스냅샷 3개(지금, +30분, +60분)를 연속 수집 (2026-12-15 변경, 아래 변경 기록) |
 | 출발지 | 경기 안성시청, 서울시청, 충북 청주시청 부근 (좌표 근사) |
 | 환자 | 경로별 대표 중증 환자 5명: 뇌졸중, 심근경색, 중증 외상, 상부위장관 출혈, 고위험 산과 (`synapse_h/proxy_study.py`의 `CASES`) |
 | 정책 A (엔진) | 지금 저장소의 엔진 1순위. 기본 가중치, 수집 시각의 한국 시간대. 수용 불가 메시지는 순위에 쓰지 않음 |
@@ -46,8 +46,8 @@
 ## 재현
 
 ```bash
-# 수집 (30분마다 Actions가 실행)
-DATA_GO_KR_SERVICE_KEY=... python scripts/collect_snapshot.py --out snapshots
+# 수집 (Actions가 2시간마다 실행, 한 번에 30분 간격 3개)
+DATA_GO_KR_SERVICE_KEY=... python scripts/collect_snapshot.py --out snapshots --repeat 3 --interval-min 30
 # 분석 (Actions: "Proxy study - analyze")
 python scripts/analyze_proxy_study.py --in snapshots --out study-out
 ```
@@ -55,3 +55,7 @@ python scripts/analyze_proxy_study.py --in snapshots --out study-out
 ## 변경 기록
 
 - 2026-12-09: 사전 등록.
+- 2026-12-15: 수집 방식 변경. 30분마다 예약한 실행이 GitHub에서 하루 1~2번만 실행되어, 12-09~12-14에 스냅샷 8개만
+  모였고 30·60분 뒤 스냅샷이 있는 결정은 0건이었습니다. 그래서 실행 한 번에 30분 간격으로 3개를 연속 저장하도록
+  바꿨습니다. 결과를 본 뒤의 변경이 아니며(비교할 결정이 0건), 주 지표·판단 기준·정책 정의는 그대로입니다.
+  같은 날 연결이 끊긴 응답(Remote end closed connection)도 재시도하도록 고쳤습니다.

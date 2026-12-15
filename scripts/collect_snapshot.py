@@ -2,8 +2,10 @@
 
     DATA_GO_KR_SERVICE_KEY=<key> python scripts/collect_snapshot.py --out snapshots
 
-Run every 30 minutes by .github/workflows/proxy-collect.yml. Stops collecting after
-STUDY_END (YYYY-MM-DD, Korean date). Stores public hospital data only.
+Run by .github/workflows/proxy-collect.yml. GitHub's scheduler skips most runs, so each run
+takes a short series (--repeat snapshots, --interval-min apart) to make sure the +30 and
++60 minute follow-ups exist. Stops collecting after STUDY_END (YYYY-MM-DD, Korean date).
+Stores public hospital data only. Exits with an error only when no snapshot was stored.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -29,6 +32,8 @@ def main() -> None:
     ap.add_argument("--regions", default=DEFAULT_REGIONS)
     ap.add_argument("--out", default="snapshots")
     ap.add_argument("--sample", action="store_true", help="합성 응답으로 동작 확인")
+    ap.add_argument("--repeat", type=int, default=1, help="한 번 실행에 저장할 스냅샷 수")
+    ap.add_argument("--interval-min", type=float, default=30.0, help="스냅샷 사이 간격 (분)")
     args = ap.parse_args()
 
     end = os.environ.get("STUDY_END", "").strip()
@@ -46,25 +51,35 @@ def main() -> None:
             sys.exit("DATA_GO_KR_SERVICE_KEY 환경변수가 없습니다.")
         client = NEMCClient(key)
 
-    now = datetime.now(timezone.utc)
-    try:
-        snap = load_regions(client, regions, now=now, extra_origins=ORIGINS)
-    except (PublicFeedError, OSError) as exc:
-        sys.exit(f"공공데이터를 불러오지 못했습니다: {exc}")
+    stored = 0
+    for i in range(args.repeat):
+        if i:
+            time.sleep(args.interval_min * 60)
+        try:
+            collect_once(client, regions, Path(args.out))
+            stored += 1
+        except (PublicFeedError, OSError) as exc:
+            print(f"공공데이터를 불러오지 못했습니다 ({i + 1}/{args.repeat}): {exc}")
+    if not stored:
+        sys.exit("저장한 스냅샷이 없습니다.")
+
+
+def collect_once(client, regions: list[str], out: Path) -> None:
+    snap = load_regions(client, regions, now=datetime.now(timezone.utc), extra_origins=ORIGINS)
     messages = []
     for sido in regions:
         try:
             messages += client.messages(sido)
         except (PublicFeedError, OSError) as exc:
             snap.notes.append(f"{sido} 메시지 조회 실패: {exc}")
-    path = write_record(make_record(snap, messages), Path(args.out))
+    path = write_record(make_record(snap, messages), out)
     print(f"{path.name}: 병원 {len(snap.hospitals)}곳, 메시지 {len(messages)}건, " + " · ".join(snap.notes))
-    # Field names and type codes only (no message text), to check the message format in the CI log.
+    # Field names, type codes and code names only (no message text), to check the message format in the CI log.
     keys = Counter(k for m in messages for k in m)
-    codes = Counter(str(m.get("symTypCod", "")).strip() for m in messages)
+    codes = Counter((str(m.get("symTypCod", "")).strip(), str(m.get("symTypCodMag", "")).strip(),
+                     str(m.get("symBlkMsgTyp", "")).strip()) for m in messages)
     print("메시지 필드:", ", ".join(f"{k}({n})" for k, n in keys.most_common()))
-    print("메시지 유형:", ", ".join(f"{k or '-'}({n})" for k, n in codes.most_common(15)))
-
+    print("메시지 유형:", ", ".join(f"{c or '-'} {name} [{typ}]({n})" for (c, name, typ), n in codes.most_common(25)))
 
 if __name__ == "__main__":
     main()
