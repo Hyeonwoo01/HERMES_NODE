@@ -53,7 +53,7 @@ obstetric capability, the nearest 26 km away, yet 25 hospitals refused that nigh
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 87 automated tests and CI.
+decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 88 automated tests and CI.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
@@ -143,7 +143,7 @@ pytest --cov=synapse_h          # 엔진 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 87개(커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 88개(커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
@@ -259,7 +259,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 87개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 88개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 

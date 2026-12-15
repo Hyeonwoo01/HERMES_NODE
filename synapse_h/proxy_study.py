@@ -45,14 +45,16 @@ CASES = {
     "obstetric": dict(age=34, sex="female", pathway="obstetric", ktas=2, onset_min=40, sbp=118, dbp=72, hr=96,
                       spo2=98),
 }
-# Message type codes (symTypCod) that block a pathway. Y000 is the whole emergency room. The code table
-# follows the provider's guide as used by two open-source clients; confirm against the current guide.
+# Message type codes (symTypCod) that block a pathway. The code table follows the provider's guide as
+# used by two open-source clients; confirm against the current guide. Y000 (about 70% of messages) is a
+# general emergency-room notice whose text often concerns one department (e.g. paediatrics), so it does
+# not block every pathway (protocol change 2026-12-15). Trauma has no pathway code in this feed.
 BLOCKING_CODES = {
-    "stroke": {"Y000", "Y0020"},
-    "stemi": {"Y000", "Y0010"},
-    "trauma": {"Y000"},
-    "gi_bleed": {"Y000", "Y0081"},
-    "obstetric": {"Y000", "Y0100", "Y0111", "Y0112"},
+    "stroke": {"Y0020"},
+    "stemi": {"Y0010"},
+    "trauma": set(),
+    "gi_bleed": {"Y0081"},
+    "obstetric": {"Y0100", "Y0111", "Y0112"},
 }
 HORIZONS_MIN = (30, 60)
 MATCH_TOLERANCE_MIN = 12  # a follow-up snapshot must be this close to t + horizon

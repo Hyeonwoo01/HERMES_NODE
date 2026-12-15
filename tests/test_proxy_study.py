@@ -40,6 +40,13 @@ def test_record_round_trip_and_messages(tmp_path):
     assert read_records([path])[0]["hospitals"] == rec["hospitals"]
 
 
+
+def test_general_emergency_room_notice_does_not_block_every_pathway():
+    rec = base_record()
+    rec["messages"] = [dict(rec["messages"][0], symTypCod="Y000"), dict(rec["messages"][0], symTypCod="Y0020")]
+    assert blocked(rec, "X9000001", "stroke")
+    assert not any(blocked(rec, "X9000001", p) for p in ("stemi", "trauma", "gi_bleed", "obstetric"))
+
 def test_decisions_compare_engine_and_nearest_from_the_same_candidates():
     d = decide(base_record(), "ANSEONG", "stemi")
     assert d is not None and d["candidates"] >= 1
