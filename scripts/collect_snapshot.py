@@ -14,6 +14,8 @@ import argparse
 import os
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -22,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from synapse_h.proxy_study import ORIGINS, make_record, write_record  # noqa: E402
-from synapse_h.public_feed import KST, NEMCClient, PublicFeedError, load_regions, sample_client  # noqa: E402
+from synapse_h.public_feed import BASE_URL, KST, NEMCClient, PublicFeedError, load_regions, sample_client  # noqa: E402
 
 DEFAULT_REGIONS = "경기도,서울특별시,충청남도,충청북도,전북특별자치도"
 
@@ -59,9 +61,24 @@ def main() -> None:
             collect_once(client, regions, Path(args.out))
             stored += 1
         except (PublicFeedError, OSError) as exc:
-            print(f"공공데이터를 불러오지 못했습니다 ({i + 1}/{args.repeat}): {exc}")
+            print(f"공공데이터를 불러오지 못했습니다 ({i + 1}/{args.repeat}): {exc} | {probe()}", flush=True)
     if not stored:
         sys.exit("저장한 스냅샷이 없습니다.")
+
+
+def probe(timeout: float = 20.0) -> str:
+    """Keyless request to the portal: tells 'unreachable from this runner' from 'slow or refusing the key'."""
+    url = BASE_URL + "/getEmrrmRltmUsefulSckbdInfoInqire?numOfRows=1"
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:  # noqa: S310 (fixed https host)
+            code = resp.status
+    except urllib.error.HTTPError as exc:
+        code = exc.code  # 401 without a key means the portal answered
+        exc.close()
+    except (urllib.error.URLError, OSError) as exc:
+        return f"키 없이 접속 확인: 응답 없음 ({type(exc).__name__}, {time.monotonic() - t0:.0f}초)"
+    return f"키 없이 접속 확인: HTTP {code} ({time.monotonic() - t0:.1f}초)"
 
 
 def collect_once(client, regions: list[str], out: Path) -> None:

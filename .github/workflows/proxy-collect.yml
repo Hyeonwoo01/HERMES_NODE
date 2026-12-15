@@ -32,7 +32,7 @@ jobs:
       - name: Collect snapshots (now, +30, +60 min)
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
-        run: python scripts/collect_snapshot.py --out snapshots --repeat 3 --interval-min 30
+        run: python -u scripts/collect_snapshot.py --out snapshots --repeat 3 --interval-min 30
       - uses: actions/upload-artifact@v4
         with:
           name: snapshot-${{ github.run_id }}
