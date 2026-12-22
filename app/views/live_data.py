@@ -3,7 +3,8 @@
 import pandas as pd
 import streamlit as st
 
-from common import can, denied, header, secrets, use_network
+from common import can, denied, secrets, use_network
+from layout import title
 from synapse_h.data import default_network, origins
 from synapse_h.models import CAPABILITY_LABELS
 from synapse_h.public_feed import (ASSUMPTIONS, NOT_IN_API, NEMCClient, PublicFeedError, load_region,
@@ -14,7 +15,7 @@ SIDO = ["서울특별시", "부산광역시", "대구광역시", "인천광역�
         "세종특별자치시", "경기도", "강원특별자치도", "충청북도", "충청남도", "전북특별자치도", "전라남도",
         "경상북도", "경상남도", "제주특별자치도"]
 
-header("Public Data · 공공 응급의료 데이터 연동", "국립중앙의료원 OpenAPI")
+title("병원 목록 (공공데이터)")
 st.markdown(
     "공공데이터포털의 **국립중앙의료원 전국 응급의료기관 정보 조회 서비스**에서 응급실 가용 병상, CT·MRI 가용 여부, "
     "중증질환 수용 가능 정보, 좌표를 불러와 추천 엔진의 병원 목록으로 씁니다.")
@@ -77,14 +78,18 @@ if snap is not None:
     } for h in snap.hospitals]), hide_index=True, width="stretch")
     if snap.skipped:
         st.caption("제외: " + "; ".join(snap.skipped))
+
+    def switch(*new_list):
+        use_network(*new_list)
+        for unfinished in ("flow", "orch"):  # both point at hospitals on the old list
+            ss.pop(unfinished, None)
+
     c1, c2 = st.columns(2)
     if c1.button("✅ 이 병원 목록으로 추천하기", type="primary", width="stretch"):
-        use_network(snap.hospitals, snap.origins, "live" if kind == "live" else "sample", snap.fetched_at)
-        ss.orch = {"stage": "capture"}
-        st.success("전원 오케스트레이터가 이 병원 목록을 씁니다. 의뢰 기관도 이 지역 목록에서 고르세요.")
+        switch(snap.hospitals, snap.origins, "live" if kind == "live" else "sample", snap.fetched_at)
+        st.success("환자 전원 화면이 이 병원 목록을 씁니다. 보내는 병원도 이 지역 목록에서 고르세요.")
     if c2.button("↩ 합성 네트워크로 되돌리기", width="stretch"):
-        use_network(default_network(), origins(), "synthetic")
-        ss.orch = {"stage": "capture"}
+        switch(default_network(), origins(), "synthetic")
         st.rerun()
 
 st.caption(f"현재 추천에 쓰는 병원 목록: **{ {'synthetic': '합성 네트워크', 'sample': '합성 샘플 응답', 'live': '공공데이터 실시간'}[ss.data_source] }**")

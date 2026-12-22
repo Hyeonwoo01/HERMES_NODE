@@ -4,11 +4,12 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import INK, SERIES, header, plotly_layout, tile
+from common import INK, SERIES, plotly_layout, tile
+from layout import title
 from synapse_h.finance import (PLAN_COGS, PLAN_OPEX, PLAN_REVENUE, YEARS, Drivers, Prices, cash_bridge,
                                revenue_buildup)
 
-header("Market & Business Model · 시장·사업 모델", "Planning assumptions")
+title("사업 모델")
 st.caption("기관 수: NEMC 2024 통계 [3]. 가격·예측은 경영진 가정이며 계약을 의미하지 않습니다. "
            "슬라이더로 가정을 바꿔 보세요.")
 

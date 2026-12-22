@@ -1,20 +1,26 @@
 """Both apps run end to end in Streamlit's test harness: every page opens, and what the clinician does reaches the
 handoff, the audit log and the other pages."""
 
-from datetime import datetime, timedelta, timezone
+import re
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
+from layout import MENU
 from synapse_h.auth import hash_password
+from synapse_h.data import SCENARIOS
 from synapse_h.fhir import case_bundle
 from synapse_h.intake import FIELD_LABELS
+from synapse_h.models import KST
+from synapse_h.optimizer import Weights, rank_destinations
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB, MOBILE = ROOT / "app" / "streamlit_app.py", ROOT / "application_mobile.py"
 VIEWS = sorted(p.name for p in (ROOT / "app" / "views").glob("*.py"))
+CHECK_PAGES = {file: name for links in MENU.values() for file, name in links}
 NOTE = ("72세 남성, 갑자기 안면마비와 편마비. 경련 없음, 항응고제 복용 안 함. 혈압 160/90, 맥박 92, "
         "산소포화도 96%, 호흡수 18, GCS 13. Pre-KTAS 2. 발생 43분 전.")
 
@@ -56,6 +62,12 @@ def text(at: AppTest) -> str:
                      for e in kind)
 
 
+def title(at: AppTest) -> str:
+    """The page's own title, without the tags inside it."""
+    found = next(m for e in at.markdown if (m := re.search(r'<h1 class="t-title[^>]*>(.*?)</h1>', e.value)))
+    return re.sub(r"<br>", " ", found[1]).replace('<span class="keep">', "").replace("</span>", "")
+
+
 def field(widgets, name: str):
     """The mobile form's input for one field; the label may go on with where the value came from."""
     return next(w for w in widgets if w.label.split(" · ")[0] == FIELD_LABELS[name])
@@ -76,6 +88,31 @@ def web_case(at: AppTest, note: str = "", red_flags: list[str] | None = None) ->
     return at
 
 
+def read_note(at: AppTest, note: str = NOTE) -> AppTest:
+    """Put a note in on the user page; ends on the form with what was read."""
+    at.text_area[0].set_value(note)
+    return press(at, "메모 읽기")
+
+
+def to_calls(at: AppTest, note: str = NOTE) -> AppTest:
+    """Read a note on the user page and confirm it; ends on the call list."""
+    press(read_note(at, note), "확인했습니다")
+    assert at.session_state["flow"]["stage"] == "calls", text(at)
+    return at
+
+
+def input_of(at: AppTest, name: str):
+    """The user page's input for one field."""
+    key = f"{name}_{at.session_state['flow']['draft']}"
+    return next(w for w in [*at.number_input, *at.selectbox] if w.key == key)
+
+
+def refuse(at: AppTest, reason: str = "가용 병상 없음") -> AppTest:
+    press(at, "이 병원에 전화하기")
+    next(p for p in at.pills if "거절했다면" in p.label).set_value(reason)
+    return press(ok(at.run()), "거절했습니다")
+
+
 def login(at: AppTest, username: str, password: str) -> AppTest:
     at.text_input[0].set_value(username)
     at.text_input[1].set_value(password)
@@ -84,8 +121,219 @@ def login(at: AppTest, username: str, password: str) -> AppTest:
 
 @pytest.mark.parametrize("view", VIEWS)
 def test_every_page_opens(view):
-    open_page(start(WEB), view)
+    at = open_page(start(WEB), view)
+    if view in CHECK_PAGES and view != "check.py":  # the check home is titled with its answer
+        assert title(at) == CHECK_PAGES[view]
 
+
+def test_every_page_but_the_nurses_is_in_the_check_menu():
+    assert sorted([*CHECK_PAGES, "transfer.py"]) == VIEWS
+
+
+# ---------------------------------------------------------------------------
+# User page
+# ---------------------------------------------------------------------------
+def test_the_app_opens_on_the_nurses_page_without_a_side_menu():
+    at = start(WEB)
+    assert "어느 병원에 먼저 전화할지" in title(at) and "시연용입니다" in text(at)
+    assert len(at.sidebar) == 0
+    assert len(open_page(at, "check.py").sidebar) > 0
+
+
+def test_user_page_from_note_to_accepted_transfer():
+    at = read_note(start(WEB))
+    flags = next(p for p in at.pills if "위험 신호" in p.label)
+    assert flags.value == [] and "경련 없음" in text(at)  # denied in the note, and the reason is on the screen
+    flags.set_value(["경련"])
+    press(at, "확인했습니다")
+    assert title(at).endswith("부터 전화해 보세요")
+    press(at, "이 병원에 전화하기")
+    assert "주의: 경련" in at.code[0].value and "GCS 13" in at.code[0].value
+    press(at, "받기로 했습니다")
+    assert title(at).endswith("환자를 받기로 했습니다") and "수용 병원:" in at.code[0].value
+    case = at.session_state["flow"]["case"]
+    assert [e["event"] for e in at.session_state["audit"].events] == ["case_opened", "recommendation", "select",
+                                                                      "contact_outcome"]
+    assert case.case_id in str(open_page(at, "command.py").dataframe[-1].value)
+    press(open_page(at, "transfer.py"), "새 환자 시작")
+    assert at.text_area[0].value == "" and "case" not in at.session_state["flow"]
+    assert to_calls(at).session_state["flow"]["case"].case_id != case.case_id
+
+
+def test_user_page_offers_the_next_hospital_after_a_refusal():
+    at = to_calls(start(WEB))
+    first = title(at).removesuffix("부터 전화해 보세요")
+    press(at, "이 병원에 전화하기")
+    assert next(b for b in at.button if "거절했습니다" in b.label).disabled  # until a reason is chosen
+    press(at, "전화하지 않고 목록으로")
+    assert not at.session_state["flow"]["log"]
+    refuse(at)
+    assert title(at).startswith("다음은 ") and first not in title(at)
+    assert "거절, 가용 병상 없음" in text(at)
+    while "이 병원에 전화하기" in labels(at):
+        refuse(at)
+    assert title(at) == "지금 조건으로 받을 수 있는 병원이 없습니다" and "상황실 지정 요청 자료" in labels(at)
+
+
+def test_user_page_asks_why_when_another_hospital_is_called_first():
+    at = to_calls(start(WEB))
+    press(at, "여기에 먼저 전화")
+    call = next(b.key for b in at.button if (b.key or "").startswith("go_"))
+    assert at.button(key=call).disabled  # until a reason is chosen
+    next(p for p in at.pills if "먼저 전화하는 이유" in p.label).set_value("임상적 판단")
+    ok(at.run())
+    ok(at.button(key=call).click().run())
+    choice = at.session_state["audit"].events[-1]
+    assert (choice["event"], choice["recommended_rank"], choice["override_reason"]) == ("override", 2, "임상적 판단")
+
+
+def test_user_page_without_a_hospital_leads_to_medical_control_and_back():
+    at = to_calls(start(WEB), next(s["note"] for s in SCENARIOS if s["id"] == "burn"))
+    assert title(at) == "지금 조건으로 받을 수 있는 병원이 없습니다" and "이 병원에 전화하기" not in labels(at)
+    press(at, "의료지도에 연락하기")
+    assert title(at) == "의료지도에 연락해 주세요"
+    assert '<li class="now" aria-current=step>전화 순서' in text(at)  # nothing is settled yet
+    assert [t["status"] for t in at.session_state["transfers"]] == ["에스컬레이션"]
+    press(at, "전화 순서로 돌아가기")
+    press(at, "의료지도에 연락하기")
+    assert len(at.session_state["transfers"]) == 1  # one line per patient on the regional board
+    assert open_page(at, "command.py")
+
+
+def test_user_page_does_not_go_on_with_values_missing():
+    at = read_note(start(WEB), "72세 남성, 갑자기 안면마비와 편마비. 혈압 160/90. Pre-KTAS 2. 발생 43분 전.")
+    assert "2개는 직접 채워야 합니다" in title(at)
+    assert "입력 필요" in input_of(at, "hr").label and "입력 필요" in input_of(at, "spo2").label
+    press(at, "확인했습니다")
+    assert at.session_state["flow"]["stage"] == "check" and "필수 항목 누락: 맥박" in text(at)
+    input_of(at, "hr").set_value(92)
+    input_of(at, "spo2").set_value(96)
+    assert title(press(at, "확인했습니다")).endswith("부터 전화해 보세요")
+
+
+def test_user_page_without_a_note():
+    at = press(start(WEB), "메모 읽기")
+    assert at.session_state["flow"]["stage"] == "note" and "메모를 넣거나" in text(at)
+    press(at, "메모 없이 직접 입력")
+    for name, value in {"pathway": "stroke", "ktas": 2, "age": 72, "sex": "male", "onset_min": 43, "sbp": 160,
+                        "hr": 92, "spo2": 96}.items():
+        input_of(at, name).set_value(value)
+    assert title(press(at, "확인했습니다")).endswith("부터 전화해 보세요")
+
+
+def test_user_page_keeps_the_note_and_the_example_origin_on_the_way_back():
+    at = start(WEB)
+    at.pills(key="example").set_value("trauma")
+    ok(at.run())
+    example = next(s for s in SCENARIOS if s["id"] == "trauma")
+    assert at.text_area[0].value == example["note"] and at.selectbox[0].value == example["origin"]
+    press(press(at, "메모 읽기"), "처음으로")
+    assert at.text_area[0].value == example["note"] and at.selectbox[0].value == example["origin"]
+    at.text_area[0].set_value("72세 남성, 아직 쓰는 중")
+    open_page(open_page(ok(at.run()), "check.py"), "transfer.py")  # a look at the check area
+    assert at.text_area[0].value == "72세 남성, 아직 쓰는 중" and at.selectbox[0].value == example["origin"]
+
+
+def test_the_next_patient_leaves_from_the_same_hospital():
+    at = start(WEB)
+    at.selectbox[0].set_value("O3")
+    press(press(to_calls(ok(at.run())), "닫고 새로 시작"), "메모 읽기")
+    assert at.text_area[0].value == "" and at.selectbox[0].value == "O3"
+
+
+def test_correcting_a_value_keeps_the_same_case_and_its_calls():
+    at = refuse(to_calls(start(WEB)))
+    case = at.session_state["flow"]["case"]
+    case.confirmed_at -= timedelta(minutes=20)
+    press(ok(at.run()), "환자 정보 고치기")
+    assert (input_of(at, "age").value, input_of(at, "gcs").value) == (72, 13)
+    assert input_of(at, "onset_min").value == 63  # the 20 minutes on the phone count
+    input_of(at, "gcs").set_value(9)
+    press(at, "확인했습니다")
+    fixed = at.session_state["flow"]["case"]
+    assert (fixed.case_id, fixed.gcs, round(fixed.minutes_since_onset())) == (case.case_id, 9, 63)
+    assert title(at).startswith("다음은 ") and "거절, 가용 병상 없음" in text(at)
+    assert at.session_state["audit"].metrics()["cases"] == 1
+
+
+def test_experiment_settings_do_not_reach_the_user_page():
+    at = start(WEB)
+    at.session_state["weights"], at.session_state["mode"] = Weights(1, 0, 0, 0, 0), "shadow"
+    at.session_state["clock"] = time(3, 0)
+    to_calls(at)
+    case, network = at.session_state["flow"]["case"], at.session_state["network"]
+    origin = at.session_state["origins"][case.origin_id]
+    best = rank_destinations(case, network, origin, Weights(), datetime.now(KST).hour).options[0].hospital
+    nearest = rank_destinations(case, network, origin, Weights(1, 0, 0, 0, 0), 3).options[0].hospital
+    assert best.id != nearest.id and title(at) == f"{best.name}부터 전화해 보세요"
+
+
+def test_settings_take_every_change_and_survive_the_user_page():
+    at = open_page(start(WEB), "allocation.py")
+    for mode, travel in (("shadow", 1.5), ("visible", 0.5), ("shadow", 1.8)):  # one change right after another
+        at.radio[0].set_value(mode)
+        next(s for s in at.slider if s.label == "이동 시간").set_value(travel)
+        ok(at.run())
+        assert (at.session_state["mode"], at.session_state["weights"].travel) == (mode, travel)
+    open_page(open_page(at, "transfer.py"), "allocation.py")
+    assert at.radio[0].value == "shadow" and "바꾼 중요도" in text(at)
+    press(at, "기본값으로")
+    assert at.session_state["weights"] == Weights() and "기본 중요도" in text(at)
+
+
+def test_usability_code_from_the_settings_marks_the_patients_that_follow():
+    at = open_page(start(WEB), "check.py")
+    for code in ("P02", "P03"):
+        next(t for t in at.text_input if "참여자 코드" in t.label).set_value(code)
+        ok(at.run())
+    next(t for t in at.text_input if "시나리오" in t.label).set_value("2")
+    to_calls(open_page(ok(at.run()), "transfer.py"))
+    opened = at.session_state["audit"].events[0]
+    assert (opened["study_participant"], opened["study_scenario"]) == ("P03", "2")
+
+
+def test_switching_the_hospital_list_starts_the_user_page_over():
+    at = press(to_calls(start(WEB)), "이 병원에 전화하기")  # a call in progress to a hospital on the old list
+    press(open_page(at, "live_data.py"), "샘플 응답으로")
+    press(at, "이 병원 목록으로")
+    open_page(at, "transfer.py")
+    assert at.session_state["flow"]["stage"] == "note"
+    to_calls(at)
+    assert at.session_state["flow"]["case"].origin_id in at.session_state["origins"]
+    at.session_state["network_loaded_at"] -= timedelta(minutes=30)
+    assert "불러온 지 30분" in text(ok(at.run()))
+
+
+# ---------------------------------------------------------------------------
+# Check area
+# ---------------------------------------------------------------------------
+def states(at: AppTest) -> list[str]:
+    return [m[1] for e in at.markdown if (m := re.search(r'class="t-state \w+">(.+?)<', e.value))]
+
+
+def test_check_home_says_what_works():
+    at = open_page(start(WEB), "check.py")
+    assert title(at) == "잘 작동합니다. 1개만 살펴보세요"  # two hospitals in the synthetic region report late
+    assert states(at) == ["정상", "정상", "살펴보기", "정상", "꺼짐", "꺼짐", "정상"]
+    for h in at.session_state["network"]:
+        h.feed_age_min = 1
+    assert title(press(at, "다시 점검")) == "모두 잘 작동합니다"
+
+
+def test_check_home_reports_what_is_broken(monkeypatch):
+    def crash(*args, **kwargs):
+        raise RuntimeError("no simulation today")
+    monkeypatch.setattr("synapse_h.twin.simulate", crash)
+    monkeypatch.setattr("synapse_h.optimizer.eligibility", lambda *args, **kwargs: None)  # lets every hospital in
+    at = open_page(start(WEB), "check.py")
+    assert title(at) == "고장 난 곳이 2개 있습니다"
+    assert "조건에 맞지 않는 병원을 추천함" in text(at) and "실행하다 멈춤 (RuntimeError)" in text(at)
+    assert "no simulation today" not in text(at)  # the details stay in the log
+
+
+# ---------------------------------------------------------------------------
+# Detail pages
+# ---------------------------------------------------------------------------
 
 def test_web_handoff_carries_what_the_clinician_confirmed():
     at = open_page(start(WEB), "orchestrator.py")
@@ -197,6 +445,25 @@ def test_viewer_can_look_but_not_decide():
     web = open_page(login(start(WEB, auth=ACCOUNTS), "viewer", "pw-123456"), "orchestrator.py")
     press(web, "구조화 추출")
     assert "확인 및 매칭" not in labels(web) and "조회 전용" in text(web)
+    read_note(open_page(web, "transfer.py"))
+    assert "병원 찾기" not in labels(web) and "조회 전용" in text(web)
+    press(web, "viewer 로그아웃")
+    assert "로그인" in labels(web) and web.session_state["current_user"] is None
+
+
+def test_user_page_blocks_each_step_by_role():
+    at = to_calls(login(start(WEB, auth=ACCOUNTS), "coordinator", "pw-123456"))
+    coordinator = at.session_state["current_user"]
+    viewer = type(coordinator)("viewer", "viewer", "viewer")
+    at.session_state["current_user"] = viewer
+    ok(at.run())
+    assert not re.search("전화|의료지도|고치기", labels(at)) and "조회 전용" in text(at)
+    at.session_state["current_user"] = coordinator
+    press(ok(at.run()), "이 병원에 전화하기")
+    assert at.session_state["audit"].events[-1]["user"] == "coordinator"
+    at.session_state["current_user"] = viewer
+    ok(at.run())
+    assert "받기로 했습니다" not in labels(at) and "거절했습니다" not in labels(at)
 
 
 def test_mobile_blocks_each_step_by_role():

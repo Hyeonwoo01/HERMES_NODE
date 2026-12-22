@@ -1,8 +1,11 @@
+"""프로젝트 소개 — what the project is for, how it works, and what it will not do."""
+
 import streamlit as st
 
-from common import esc, header, tile
+from common import esc, tile
+from layout import MENU, title
 
-header("Human-supervised decision intelligence", "Overview")
+title("프로젝트 소개")
 
 st.markdown(
     '<div class="sh-hero"><div class="ghost">SYNAPSE-H</div>'
@@ -50,20 +53,22 @@ st.caption("피드백은 병원 준비도 예측과 워크플로를 개선할 �
 st.write("")
 st.markdown('<span class="sh-eyebrow">Workspace</span>', unsafe_allow_html=True)
 st.markdown("## 무엇을 할 수 있나요")
-portraits = [
-    ("orchestrator", "🚑", "Operations", "전원 오케스트레이터", "의뢰서 → 확인 → Top 3 → 결정 → 기록"),
-    ("command", "🗺️", "Operations", "지역 상황실", "활성 케이스·피드 신선도·네트워크"),
-    ("allocation", "🧮", "Operations", "다중 환자 동시 배정", "병상·공정성 제약 하 전역 최적 배정"),
-    ("twin", "🧪", "Evidence", "합성 디지털 트윈", "Nearest vs Synapse-H 짝지은 시뮬레이션"),
-    ("audit", "🛡️", "Governance", "감사 로그 · 안전", "추천·결정·오버라이드 추적, 모델 카드"),
-    ("business", "📈", "Business", "시장 · 사업 모델", "TAM/SAM/SOM, 5개년 시나리오"),
-]
+menu = {file.removesuffix(".py"): (group, name) for group, links in MENU.items() for file, name in links}
+portraits = [("", "🚑", "사용자 화면", "환자 전원", "메모 읽기, 내용 확인, 전화 순서, 전원 확정")] + [
+    (path, icon, *menu[path], desc) for path, icon, desc in (
+        ("orchestrator", "🔎", "추천 근거, Shadow 방식, FHIR 문서"),
+        ("allocation", "🧮", "병상·공정성 제약 하 전역 최적 배정"),
+        ("command", "🗺️", "활성 케이스·피드 신선도·네트워크"),
+        ("live_data", "📡", "국립중앙의료원 병상·진료 정보 불러오기"),
+        ("audit", "🛡️", "추천·결정·오버라이드 추적, 모델 카드"),
+        ("twin", "🧪", "Nearest vs Synapse-H 짝지은 시뮬레이션"),
+        ("business", "📈", "TAM/SAM/SOM, 5개년 시나리오"))]
 st.markdown(
     '<div class="sh-orbits">' + "".join(
         f'<a class="sh-portrait" href="./{path}" target="_self"><div class="disc">{icon}'
         f'<span class="sat">→</span></div><span class="sh-eyebrow">{esc(cat)}</span>'
-        f'<b>{esc(title)}</b><small>{esc(desc)}</small></a>'
-        for path, icon, cat, title, desc in portraits) + "</div>", unsafe_allow_html=True)
+        f'<b>{esc(name)}</b><small>{esc(desc)}</small></a>'
+        for path, icon, cat, name, desc in portraits) + "</div>", unsafe_allow_html=True)
 
 st.write("")
 st.markdown('<span class="sh-eyebrow">Product boundaries</span>', unsafe_allow_html=True)
@@ -82,7 +87,7 @@ st.markdown(
     '<div><div class="h">Safety boundary</div><p>Synapse-H는 자율적으로 출동 지시·진단·병상 배정을 하거나 '
     "생존을 약속하지 않습니다. 환자별 영향은 후향적 검증, Shadow mode 평가, 임상 승인, 식약처 분류 결정 이후에만 "
     "도입됩니다.</p></div>"
-    '<div><div class="h">Data</div><p>기본 병원·환자 값은 가상 예시입니다. \'공공 데이터 연동\'을 켜면 병원 병상·역량은 '
+    '<div><div class="h">Data</div><p>기본 병원·환자 값은 가상 예시입니다. 공공데이터를 불러오면 병원 병상·역량은 '
     "국립중앙의료원 공공데이터를 쓰지만 수용률·응답 시간은 가정값입니다. 실제 환자 데이터는 쓰지 않으며 임상 검증을 "
     "거치지 않았습니다.</p></div>"
     '<div><div class="h">Source</div><p>Hyeonwoo An, SYNAPSE-H Business Proposal, International Youth '

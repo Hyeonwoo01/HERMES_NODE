@@ -5,13 +5,14 @@ import json
 import pandas as pd
 import streamlit as st
 
-from common import auth_enabled, can, header, tile
+from common import auth_enabled, can, tile
+from layout import title
 from synapse_h.models import MODEL_VERSION
 from synapse_h.readiness import COEF, STALE_THRESHOLD_MIN, UNVERIFIABLE_MIN
 
 ss = st.session_state
 
-header("Safety & Audit · 감사 로그", "Reviewable trace")
+title("감사 기록")
 
 m = ss.audit.metrics()
 
@@ -62,7 +63,7 @@ with tab_log:
     if not can("view_audit"):
         st.info("전체 감사 로그는 감독자만 볼 수 있습니다. 위 지표는 모든 역할에 표시됩니다.")
     elif not ss.audit.events:
-        st.info("아직 기록이 없습니다. 전원 오케스트레이터에서 케이스를 처리하면 추천·결정·오버라이드·연락 결과가 "
+        st.info("아직 기록이 없습니다. 환자 전원 화면에서 케이스를 처리하면 추천·결정·오버라이드·연락 결과가 "
                 "시간순으로 남습니다.")
     else:
         def detail(e):

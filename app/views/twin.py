@@ -5,11 +5,12 @@ from dataclasses import replace
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import SERIES, header, plotly_layout
+from common import SERIES, plotly_layout
+from layout import title
 from synapse_h.twin import (SENSITIVITY_VARIABLES, TRAVEL_SURFACES, TwinParams, replicate,
                             replicate_summary, sensitivity, simulate)
 
-header("Synthetic Digital Twin · 합성 디지털 트윈", "No patient data")
+title("시뮬레이션")
 st.markdown(
     "**검증 질문:** 수용이 불확실하고 병원 역량이 이질적일 때, 이동 시간과 관찰 가능한 정보로 추정한 수용 점수를 결합한 정책이 "
     "*가장 가까운 적합 병원*을 고르는 방식보다 순차 전화 탐색을 줄이는가? "

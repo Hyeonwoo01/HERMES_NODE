@@ -9,8 +9,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from common import (INK, SIGNAL, TERM_COLORS, can, context_notes, denied, designation_panel, esc, extract,
-                    fields_to_check, header, hour, llm_extractor, now_kst, old_list_warning, plotly_layout,
+                    fields_to_check, hour, llm_extractor, now_kst, old_list_warning, plotly_layout,
                     red_flag_input)
+from layout import study_tags, title
 from synapse_h.capabilities import PATHWAYS, required_capabilities
 from synapse_h.data import SCENARIOS, travel_minutes
 from synapse_h.fhir import case_bundle, kr_core_bundle, schema_issues, validate_bundle
@@ -31,12 +32,7 @@ def reset_case():
     ss.orch = {"stage": "capture"}
 
 
-def mode_label():
-    data = "Public data" if ss.data_source == "live" else "Synthetic demo"
-    return f"{data} · Shadow" if ss.mode == "shadow" else f"{data} · 추천 표시"
-
-
-header("Transfer Orchestrator · 전원 오케스트레이터", mode_label())
+title("추천 과정 자세히", uses_settings=True)
 old_list_warning()
 
 
@@ -63,16 +59,8 @@ def capture():
                                  "개인정보로 보이는 값이 있으면 보내지 않습니다.")
     else:
         st.caption("추출기: 규칙 기반 (LLM API 키가 설정되지 않음)")
-    with st.expander("사용성 평가 기록 (모의 케이스 세션에서만)"):
-        st.caption("참여자 코드를 넣으면 이 케이스의 감사 로그에 표시되어 `scripts/analyze_usability.py`로 "
-                   "기존 방식과 비교할 수 있습니다. 이름 대신 코드만 쓰세요.")
-        c1, c2 = st.columns(2)
-        ss.study_participant = c1.text_input("참여자 코드 (예: P03)", ss.get("study_participant", "")).strip()
-        study_scenario = c2.text_input("시나리오 번호", sid)
     if st.button("🔎 구조화 추출 실행", type="primary"):
-        O.update(stage="confirm", note=note, origin_id=oid, intake=extract(note, use_llm),
-                 study={"study_participant": ss.study_participant, "study_scenario": study_scenario.strip()}
-                 if ss.study_participant else {})
+        O.update(stage="confirm", note=note, origin_id=oid, intake=extract(note, use_llm))
         st.rerun()
 
 
@@ -167,7 +155,7 @@ def confirm():
         except ValueError as e:
             st.error(f"검증 실패: {e}")
             return
-        case.case_id = ss.audit.open_case("A-", 1060, ss.mode, ss.user, **O.get("study", {}))
+        case.case_id = ss.audit.open_case("A-", 1060, ss.mode, ss.user, **study_tags())
         n_conf = sum(values[k] is not None for k in REQUIRED_FIELDS + OPTIONAL_FIELDS)
         O.update(stage="decide", case=case, refused=set(), contacts=[], revealed=False,
                  fields_confirmed=f"{n_conf}/{len(REQUIRED_FIELDS + OPTIONAL_FIELDS)}")

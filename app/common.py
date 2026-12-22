@@ -1,4 +1,4 @@
-"""Shared session state, sidebar controls and styling for every page."""
+"""Session state, login, permissions, shared panels and styling for the web and mobile apps."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def old_list_warning() -> None:
     age = (datetime.now(timezone.utc) - loaded).total_seconds() / 60 if loaded else 0
     if age > STALE_THRESHOLD_MIN:
         st.warning(f"병원 목록을 불러온 지 {age:.0f}분 지났습니다. 병상 정보도 그만큼 오래됐으니 "
-                   "'공공 데이터 연동' 화면에서 다시 불러오세요.")
+                   "점검 화면의 '병원 목록'에서 다시 불러오세요.")
 
 
 def now_kst() -> datetime:
@@ -184,7 +184,8 @@ def designation_panel(audit: AuditLog, rec, origin_name: str, hospitals: dict, r
 def synthetic_only(page: str) -> None:
     """Pages built around the synthetic region stop when another hospital list is loaded."""
     if st.session_state.get("data_source", "synthetic") != "synthetic":
-        st.info(f"{page}은(는) 합성 지역 네트워크용 데모입니다. '공공 데이터 연동' 화면에서 합성 네트워크로 되돌리면 볼 수 있습니다.")
+        st.info(f"'{page}' 화면은 합성 지역 네트워크로만 볼 수 있습니다. '병원 목록 (공공데이터)' 화면에서 합성 네트워크로 "
+                "되돌리면 나옵니다.")
         st.stop()
 
 
@@ -203,8 +204,7 @@ def fields_to_check(res) -> None:
     """The fields left for the clinician, each with the reason."""
     lines = "\n".join(f"- {label}: {md(why)}" for label, why in res.to_check)
     if not res.can_proceed:
-        st.error("**자동 추출만으로는 진행할 수 없습니다 (Abstain).** 원문이나 의뢰 기관에 확인해 아래 양식에 직접 "
-                 "입력하세요.\n" + lines)
+        st.error("**메모만으로는 병원을 찾을 수 없습니다.** 원문이나 의뢰 기관에 확인해 직접 입력하세요.\n" + lines)
     elif lines:
         st.warning("⚠ 원문에서 확인해 주세요.\n" + lines)
 
@@ -218,58 +218,6 @@ def red_flag_input(found: list[str], key: str) -> list[str]:
 def denied(permission_label: str) -> None:
     u = current_user()
     st.warning(f"현재 권한({ROLE_LABELS.get(u.role, u.role)})으로는 {permission_label}을(를) 할 수 없습니다.")
-
-
-def sidebar() -> None:
-    ss = st.session_state
-    locked = not can("change_settings")
-    with st.sidebar:
-        st.markdown("### ⚙️ 운영 설정")
-        mode = st.radio(
-            "운영 모드",
-            ["visible", "shadow"],
-            format_func=lambda m: {"visible": "추천 표시 (데모)",
-                                   "shadow": "Shadow · 결정 후 공개 (데모)"}[m],
-            index=0 if ss.mode == "visible" else 1,
-            disabled=locked,
-            help="Shadow mode에서는 사용자가 먼저 병원을 선택한 뒤 추천이 공개되어 "
-                 "진료에 영향을 주지 않고 성능을 비교합니다 (제안서 §4.3 Stage 3).",
-        )
-        ss.mode = mode
-        if auth_enabled():
-            u = current_user()
-            st.markdown(f"**{esc(u.display_name)}** · {ROLE_LABELS.get(u.role, u.role)}")
-            if st.button("로그아웃", width="stretch"):
-                ss.audit.system_event("logout", user=u.username)
-                ss.current_user = None
-                st.rerun()
-        else:
-            ss.user = st.text_input("사용자 (공개 데모 · 로그인 미설정)", ss.user)
-        ss.clock = st.time_input("시뮬레이션 시각", ss.clock, step=60 * 30)
-
-        with st.expander("⚖️ 추천 기준 중요도", expanded=False):
-            if not can("change_settings"):
-                st.caption("감독자만 바꿀 수 있습니다.")
-            st.caption("병원 순위를 매길 때 각 기준을 얼마나 중요하게 볼지 조절합니다. 1.0이 기본값입니다.")
-            w = ss.weights
-            ss.weights = Weights(
-                travel=st.slider("이동 시간", 0.0, 2.0, w.travel, 0.1, disabled=locked),
-                confirm=st.slider("승인 대기 시간", 0.0, 2.0, w.confirm, 0.1, disabled=locked),
-                rejection=st.slider("거절 위험", 0.0, 2.0, w.rejection, 0.1, disabled=locked),
-                load=st.slider("병원 혼잡도", 0.0, 2.0, w.load, 0.1, disabled=locked),
-                uncertainty=st.slider("데이터 불확실성", 0.0, 2.0, w.uncertainty, 0.1, disabled=locked),
-            )
-            if st.button("기본값으로", width="stretch", disabled=locked):
-                ss.weights = Weights()
-                st.rerun()
-
-        st.divider()
-        if ss.get("data_source") == "live":
-            st.caption("⚠️ 병원 병상·역량은 공공데이터, 수용률·응답 시간은 가정값입니다. 실제 환자 데이터가 아니며 "
-                       "임상 검증을 거치지 않았습니다. 최종 결정은 항상 사람이 합니다.")
-        else:
-            st.caption("⚠️ 합성 데이터 데모입니다. 실제 환자 데이터·병원 정보가 아니며 "
-                       "임상 검증을 거치지 않았습니다. 최종 결정은 항상 사람이 합니다.")
 
 
 def hour() -> int:
@@ -424,10 +372,10 @@ def inject_css() -> None:
     st.markdown(CSS, unsafe_allow_html=True)
 
 
-DEMO_WARNING = ("합성 데이터 데모 · 병원·환자·수용 점수는 가상 예시이며 검증되지 않았습니다 · "
-                "실제 환자 정보를 입력하지 마세요 · 실제 진료 결정에 사용 금지")
-LIVE_WARNING = ("공공데이터 병상·역량 + 가정값(수용률·응답 시간) · 수용 점수는 검증되지 않았습니다 · "
-                "실제 환자 정보를 입력하지 마세요 · 실제 진료 결정에 사용 금지")
+DEMO_WARNING = ("시연용입니다. 병원과 환자, 수용 점수는 가상이며 검증되지 않았습니다. "
+                "실제 환자 정보를 넣거나 진료에 쓰지 마세요.")
+LIVE_WARNING = ("시연용입니다. 병상과 진료 역량은 공공데이터, 수용률과 응답 시간은 가정값이며 수용 점수는 검증되지 않았습니다. "
+                "실제 환자 정보를 넣거나 진료에 쓰지 마세요.")
 
 
 def demo_warning() -> str:
@@ -435,7 +383,7 @@ def demo_warning() -> str:
 
 
 def header(title: str, tag: str) -> None:
-    """Floating pill navigation header plus the always-visible demo warning."""
+    """Pill header of the mobile app plus the always-visible demo warning."""
     st.markdown(
         f'<div class="sh-nav"><div class="brand"><span class="logo"><i></i>SYNAPSE-H</span>'
         f'<span class="sep"></span><span class="ttl">{esc(title)}</span></div>'

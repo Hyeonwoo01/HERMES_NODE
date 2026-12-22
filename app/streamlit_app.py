@@ -1,4 +1,6 @@
-"""SYNAPSE-H Transfer Orchestrator — Streamlit entry point.
+"""SYNAPSE-H web app — Streamlit entry point.
+
+Opens on the transfer nurse's page. A quiet link leads to the check area, which holds every other page.
 
 Run from the repository root:  streamlit run app/streamlit_app.py
 """
@@ -13,29 +15,18 @@ if str(ROOT) not in sys.path:
 import streamlit as st  # noqa: E402
 
 import common  # noqa: E402
+import layout  # noqa: E402
 
 st.set_page_config(page_title="SYNAPSE-H", page_icon="🚑", layout="wide")
 common.init_state()
 common.inject_css()
+st.html(layout.CSS)
 common.require_login()
 
 VIEWS = Path(__file__).parent / "views"
-pages = {
-    "SYNAPSE-H": [
-        st.Page(VIEWS / "home.py", title="개요", icon="🏠", default=True),
-    ],
-    "운영 (Operations)": [
-        st.Page(VIEWS / "orchestrator.py", title="전원 오케스트레이터", icon="🚑"),
-        st.Page(VIEWS / "command.py", title="지역 상황실", icon="🗺️"),
-        st.Page(VIEWS / "allocation.py", title="다중 환자 동시 배정", icon="🧮"),
-        st.Page(VIEWS / "live_data.py", title="공공 데이터 연동", icon="📡"),
-    ],
-    "검증·거버넌스 (Evidence)": [
-        st.Page(VIEWS / "twin.py", title="합성 디지털 트윈", icon="🧪"),
-        st.Page(VIEWS / "audit.py", title="감사 로그 · 안전", icon="🛡️"),
-        st.Page(VIEWS / "business.py", title="시장 · 사업 모델", icon="📈"),
-    ],
-}
-nav = st.navigation(pages)
-common.sidebar()
-nav.run()
+user = st.Page(VIEWS / "transfer.py", title="환자 전원", default=True)
+checks = [st.Page(VIEWS / file, title=name) for links in layout.MENU.values() for file, name in links]
+page = st.navigation([user, *checks], position="hidden")
+if page is not user:
+    layout.check_area()
+page.run()

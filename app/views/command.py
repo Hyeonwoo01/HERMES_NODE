@@ -4,8 +4,9 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import (INK, INK2, LINK, MUTED, SIGNAL, SIGNAL_LIGHT, STATUS, esc, header, hour,
+from common import (INK, INK2, LINK, MUTED, SIGNAL, SIGNAL_LIGHT, STATUS, esc, hour,
                     plotly_layout, synthetic_only, tile, use_network)
+from layout import title
 from synapse_h.data import REGION_NAME, default_network, origins
 from synapse_h.models import CAPABILITY_LABELS
 from synapse_h.optimizer import allocate
@@ -13,8 +14,8 @@ from synapse_h.readiness import STALE_THRESHOLD_MIN, UNVERIFIABLE_MIN, predict_r
 
 ss = st.session_state
 
-header("Regional Command · 지역 상황실", f"{REGION_NAME.split(' (')[0]} · {ss.clock:%H:%M}")
-synthetic_only("지역 상황실")
+title("지역 상황판", uses_settings=True)
+synthetic_only("지역 상황판")
 
 net = ss.network
 plan = allocate(ss.concurrent, net, ss.origins, ss.weights, hour=hour())
@@ -36,7 +37,7 @@ st.write("")
 
 left, right = st.columns([3, 2])
 with left:
-    st.markdown('<span class="sh-eyebrow">Live regional network</span>', unsafe_allow_html=True)
+    st.markdown(f'<span class="sh-eyebrow">{esc(REGION_NAME)}</span>', unsafe_allow_html=True)
     fig = go.Figure()
     # Edges first so nodes sit on top.
     hosp = {h.id: h for h in net}
@@ -141,7 +142,7 @@ if changed:
     st.rerun()
 
 if ss.transfers:
-    st.markdown("#### 오케스트레이터 전원 기록")
+    st.markdown("#### 전원 기록")
     st.dataframe(pd.DataFrame([{
         "케이스": t["case_id"], "의뢰 기관": ss.origins[t["origin"]].name,
         "목적지": next((h.name for h in net if h.id == t["hospital"]), "의료지도"), "상태": t["status"],
