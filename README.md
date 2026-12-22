@@ -12,7 +12,7 @@
 - **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1OzAw6Q5lJDSag0QuHLZwj70hYXTljZ7O/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
-  [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험 계획](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정안](docs/PROPOSAL_REVISIONS.md)
+  [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험 계획](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정 내역](docs/PROPOSAL_REVISIONS.md)
 
 ## English summary
 
@@ -197,8 +197,8 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
 
 ### 진행 중: 공개 데이터 대리 지표 실험 (2026-12-09 ~ 12-23)
 
-엔진 1순위가 가장 가까운 적합 병원보다 30·60분 뒤에도 받을 수 있는 상태로 더 오래 남는지를, 30분마다 모은 실제 공공데이터로
-비교합니다. 질문·방법·판단 기준은 데이터를 보기 전에 [사전 등록 문서](docs/STUDY_PUBLIC_PROXY.md)에 고정했습니다.
+엔진 1순위가 가장 가까운 적합 병원보다 30·60분 뒤에도 받을 수 있는 상태로 더 오래 남는지를, 30분 간격으로 3개씩 받은 실제
+공공데이터로 비교합니다. 질문·방법·판단 기준은 데이터를 보기 전에 [사전 등록 문서](docs/STUDY_PUBLIC_PROXY.md)에 고정했습니다.
 실제 수용률이 아니라 대리 지표이며, 결과는 좋든 나쁘든 그대로 이곳에 적습니다.
 
 ## 6. 실행
