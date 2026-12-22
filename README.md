@@ -41,7 +41,8 @@ can load the live national emergency-department feed, and is not for clinical us
 **Results on synthetic data only:** in a paired digital-twin simulation, first-choice acceptance rose by 5.5 percentage
 points (95% CI 5.3–5.7, 10 seeds) over calling the nearest suitable hospital, at the cost of about 0.3 minutes more
 travel. On 40 invented notes the rule-based extractor never proposed a wrong value, but left 29% of fields blank on notes
-with unfamiliar phrasing.
+with unfamiliar phrasing. That is not a guarantee for other wording: later checks with new phrasings turned up wrong
+proposals (denied warning signs, ranges, a relative's age), which are now left blank or put to the clinician.
 
 **Checked against real public data (9 Dec 2026, 174 emergency departments in five provinces):** feeds were fresh (median
 about 4 minutes), but many capability fields were unreported (neuro-ICU beds 95%, NICU 74%). Treating every blank as
@@ -53,7 +54,8 @@ obstetric capability, the nearest 26 km away, yet 25 hospitals refused that nigh
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code) and is checked by 88 automated tests and CI.
+decisions. The code was implemented with an AI coding tool (Claude Code); 307 automated tests and CI check the engine and
+the main screen flows.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 | 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
@@ -105,8 +107,9 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
 ## 3. 추천 방식
 
-1. **확인:** 메모에서 읽은 값은 의료진이 원문과 대조해 확인해야 추천에 쓰입니다. 부정 표현("뇌졸중 배제", "no facial droop"),
-   과거력("history of stroke"), 경로 충돌, 비율로 적힌 SpO₂(0.96), 불명확한 발병 시각은 자동 판단하지 않고 사람에게 묻습니다.
+1. **확인:** 메모에서 읽은 값은 의료진이 원문과 대조해 확인해야 추천에 쓰입니다. 부정 표현("뇌졸중 배제", "no facial droop")과
+   과거력("history of stroke")은 근거에서 빼고 그 사실을 표시합니다. 경로 충돌, 범위나 서로 다른 값, 비율로 적힌 SpO₂(0.96),
+   불명확한 발병 시각은 자동 판단하지 않고 사람에게 묻습니다. 경련·항응고제 같은 위험 신호는 확인 화면에서 켜고 끌 수 있습니다.
 2. **하드 제약:** 필요한 진료 역량이 없거나, 병상이 없거나, 피드가 60분 넘게 갱신되지 않은 병원은 거리와 무관하게 제외합니다.
 3. **비용 순위:** `이동 시간 + 승인 지연 + (1 − 수용 점수) × 재탐색 비용 + 병원 부하 + 불확실성` (분 단위 환산, 가중치 조절 가능).
 4. **안전 규칙:** 받을 병원이 없거나, 1순위 신뢰도가 낮거나, 고위험 환자(Pre-KTAS ≤ 2)의 1순위가 가장 가까운 적합 병원보다
@@ -139,17 +142,18 @@ Synapse-H 정책은 앱이 관찰할 수 있는 정보(과거 수용률, 오래�
 
 ```bash
 pip install -r requirements-dev.txt
-pytest --cov=synapse_h          # 엔진 테스트 + 커버리지
+pytest --cov=synapse_h          # 엔진·화면 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 88개(커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 307개(엔진 커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
 LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 오류, 식별정보가 든 메모, 공공데이터의 '정보미제공'·인증 오류,
 권한 없는 기능 사용, 반복 로그인 실패, 감사 로그 수정·삭제 시도와 파일 변조, NICU 없는 병원의 산과 환자 수용,
-연속 거절 뒤 지정 요청.
+연속 거절 뒤 지정 요청, 부정된 위험 신호, 범위·여러 값·보호자 나이가 적힌 메모, 오래 열어 둔 병원 목록, 케이스 번호 중복.
+웹·모바일 화면은 메모 입력, 확인, 추천, 통화 결과 기록까지의 흐름과 역할별 권한을 자동으로 눌러 봅니다.
 
 **추출기 비교** (`python scripts/compare_extractors.py`, 합성 메모 40건 × 필수 8개 필드):
 
@@ -158,7 +162,10 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
 | 규칙과 함께 만든 30건 | 99.2% | 0 | 2 |
 | 표현을 바꾼 10건 | 71.2% | 0 | 23 |
 
-규칙 기반은 틀린 값을 내지 않는 대신, 처음 보는 표현에서는 많이 비워 둡니다. LLM 추출기는 API 키를 넣고
+규칙 기반은 이 40건에서 틀린 값을 제안하지 않았고, 표현을 바꾼 메모에서는 많이 비워 뒀습니다. 다른 표현에서도 틀리지 않는다는
+보장은 아닙니다. 2026년 12월에 새 표현으로 점검했을 때는 부정된 위험 신호("경련 없음"), 범위로 적힌 값("Pre-KTAS 2~3"),
+보호자의 나이를 환자 값으로 읽는 오류가 나와 고쳤습니다. 이제 뜻이 분명하지 않으면 비워 두고 이유를 보여 주며, 위험 신호는
+의료진이 확인 화면에서 켜고 끕니다. 고친 사례는 `tests/test_intake_safety.py`에 남겼습니다. LLM 추출기는 API 키를 넣고
 `--llm`으로 같은 표에 추가해 측정합니다 (아직 측정하지 않았습니다).
 
 ### 실제 공공데이터로 확인한 것 (2026-12-09)
@@ -233,7 +240,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 
 | 경로 | 내용 |
 |---|---|
-| `synapse_h/intake.py` | 구조화 추출, 범위 검증, 부정·과거력·충돌 처리, 의료진 확인 후 케이스 생성 |
+| `synapse_h/intake.py`, `synapse_h/note_context.py` | 구조화 추출, 범위 검증, 부정·과거력·충돌 처리, 의료진 확인 후 케이스 생성 |
 | `synapse_h/llm.py`, `synapse_h/llm_intake.py` | LLM 호출 단일 진입점(Claude·GPT), LLM 추출기와 원문·규칙 교차 검증 |
 | `synapse_h/intake_eval.py`, `evals/intake_notes.json` | 추출기 평가용 합성 메모와 채점 |
 | `synapse_h/capabilities.py` | 임상 경로별 필수 역량 (하드 제약) |
@@ -253,13 +260,14 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `app/` | 웹 앱 (개요, 오케스트레이터, 지역 상황실, 동시 배정, 공공 데이터 연동, 트윈, 감사, 사업 모델) |
 | `application_mobile.py` | 모바일·태블릿 앱 |
 | `scripts/` | 트윈 재현, 추출기 비교, 보정 점검, 사용성 분석, 실데이터 점검, FHIR 예시 내보내기, 비밀번호 해시 생성 |
+| `tests/` | 엔진 테스트와 웹·모바일 화면 테스트(`test_app.py`) |
 
 ## 8. 역할 분담과 주요 판단
 
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 모든 동작은 자동 테스트 88개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 핵심 동작과 주요 화면 흐름은 자동 테스트 307개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 
