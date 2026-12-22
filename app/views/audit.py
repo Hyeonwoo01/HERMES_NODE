@@ -94,12 +94,12 @@ with tab_log:
                                file_name="synapse_h_audit.jsonl", mime="application/x-ndjson")
 
 with tab_pilot:
-    st.caption("제안서 Table 11 — 아래 임계값은 경영진 제안이며 달성 결과가 아닙니다. 데이터 분석 전 임상·통계 "
+    st.caption("사업계획서 v2의 Table 11 — 아래 임계값은 경영진 제안이며 달성 결과가 아닙니다. 데이터 분석 전 임상·통계 "
                "파트너와 확정합니다. ‘현재 세션’ 값은 이 데모 세션의 기록에서 계산됩니다.")
     st.dataframe(pd.DataFrame([
-        ["주요 운영", "전원 요청→목적지 확정 시간 중앙값", "사전 정의 기준 대비 ≥15% 단축",
+        ["주요 운영", "전원 요청→목적지 확정 시간 중앙값", "사전 정의 기준 대비 ≥7% 단축",
          num(m["median_measured_min"], "{:.1f}", "분 (실측)")],
-        ["매칭", "모델 1순위 수용률", "≥8%p 개선", pct(m["model_top1_accept"])],
+        ["매칭", "모델 1순위 수용률", "≥5%p 개선", pct(m["model_top1_accept"])],
         ["매칭", "첫 통화 수용률 (선택 순위 무관)", "참고 지표", pct(m["first_contact_accept"])],
         ["부담", "케이스당 평균 연락 수 (미해결 포함)", "≥10% 감소", num(m["mean_contacts"])],
         ["완결", "연락한 케이스 중 수용 확정 비율", "추적 지표", pct(m["resolved_rate"])],

@@ -121,7 +121,7 @@ fig.add_hline(y=0, line_color="#D1CDC7")
 fig.update_layout(title="월별 현금 잔고 (₩M)", xaxis_title="개월", yaxis_title="₩M", showlegend=False)
 st.plotly_chart(plotly_layout(fig, height=300), width="stretch", config={"displayModeBar": False})
 st.caption("제안서 Table 18의 연간 매출·비용을 12개월로 균등 분배하고, 매출 현금은 회수 지연만큼 늦게 들어온다고 "
-           "가정했습니다. 세금·투자·인건비 시점 차이는 제외한 단순 모델입니다. 자세한 수정안은 docs/PROPOSAL_REVISIONS.md.")
+           "가정했습니다. 세금·투자·인건비 시점 차이는 제외한 단순 모델입니다. 자세한 내용은 docs/PROPOSAL_REVISIONS.md 2절에 있습니다.")
 
 st.markdown("#### 12개월 ₩70M 사용 계획")
 funds = pd.DataFrame({

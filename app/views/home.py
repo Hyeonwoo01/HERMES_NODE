@@ -33,7 +33,7 @@ st.markdown('<span class="sh-eyebrow">Workflow</span>', unsafe_allow_html=True)
 st.markdown("## 다섯 단계, 한 번의 사람 결정")
 steps = [
     ("Capture", "의뢰서·활력징후·Pre-KTAS·필요 역량 입력"),
-    ("Confirm", "언어 모델이 필드를 제안하고 의료진이 확인"),
+    ("Confirm", "규칙 기반 추출기가 필드를 제안하고 의료진이 확인"),
     ("Match", "준비도 + 이동시간 + 수용 예측"),
     ("Decide", "Top 3 옵션·근거·불확실성 → 의료진 선택"),
     ("Learn", "수용·거절·오버라이드·시간 감사 기록"),

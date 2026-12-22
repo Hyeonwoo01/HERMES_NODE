@@ -158,5 +158,4 @@ st.markdown(
     "가정은 모두 공개되어 있고(<code>synapse_h/twin.py</code>) 파트너 데이터로 하나씩 교체할 수 있습니다. "
     "‘위험보정 지연 지표’는 양식화된 지표이며 사망률이 아닙니다.</div>", unsafe_allow_html=True)
 st.caption("기준 결과는 `python scripts/run_twin_experiment.py`로 다시 만들 수 있으며 `results/twin_baseline.json`에 "
-           "파라미터·패키지 버전과 함께 저장됩니다. 사업계획서 Table 9는 이전 프로토타입의 수치이므로 이 결과로 "
-           "교체하는 것을 권장합니다 (docs/PROPOSAL_REVISIONS.md).")
+           "파라미터·패키지 버전과 함께 저장됩니다. 사업계획서 v2의 Table 9에 이 결과를 실었습니다.")
