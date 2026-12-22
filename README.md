@@ -9,7 +9,7 @@
 > 실제 환자 정보를 입력하거나 실제 진료 결정에 사용하지 마세요.
 
 - **Live demo:** [웹 앱 (8개 화면)](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
-- **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1OzAw6Q5lJDSag0QuHLZwj70hYXTljZ7O/edit)
+- **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1dUAv_G42SmIornxu_kFAFIBWQmufqIU1/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
   [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험 계획](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정 내역](docs/PROPOSAL_REVISIONS.md)
@@ -139,7 +139,7 @@ Synapse-H 정책은 앱이 관찰할 수 있는 정보(과거 수용률, 오래�
 [`results/twin_sensitivity.md`](results/twin_sensitivity.md)
 
 이 결과는 계산적 타당성만 보여 줍니다. 사망률·임상 효과·실제 병원 행태를 추정하지 않으며, 신뢰구간은 시뮬레이션 난수 변동만
-반영합니다. 사업계획서 v2의 Table 9에는 이 결과를 반영했습니다.
+반영합니다. 사업계획서 v2.1에는 이 결과를 Table 9에, 가정을 바꾼 결과를 Table 37에 실었습니다.
 
 ## 5. 테스트와 품질 검증
 
