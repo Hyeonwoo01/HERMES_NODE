@@ -135,6 +135,9 @@ Synapse-H 정책은 앱이 관찰할 수 있는 정보(과거 수용률, 오래�
 
 거절 위험을 줄이는 대신 이송 시간이 조금 늘어나는 교환 관계입니다. 전체 표: [`results/twin_baseline.md`](results/twin_baseline.md)
 
+가정을 하나씩 바꿨을 때의 결과는 `python scripts/run_twin_sensitivity.py`로 재현됩니다. 전체 표:
+[`results/twin_sensitivity.md`](results/twin_sensitivity.md)
+
 이 결과는 계산적 타당성만 보여 줍니다. 사망률·임상 효과·실제 병원 행태를 추정하지 않으며, 신뢰구간은 시뮬레이션 난수 변동만
 반영합니다. 사업계획서 v2의 Table 9에는 이 결과를 반영했습니다.
 
@@ -259,7 +262,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `synapse_h/finance.py` | 사업계획 매출 역산, 월별 현금 연결표 |
 | `app/` | 웹 앱 (개요, 오케스트레이터, 지역 상황실, 동시 배정, 공공 데이터 연동, 트윈, 감사, 사업 모델) |
 | `application_mobile.py` | 모바일·태블릿 앱 |
-| `scripts/` | 트윈 재현, 추출기 비교, 보정 점검, 사용성 분석, 실데이터 점검, FHIR 예시 내보내기, 비밀번호 해시 생성 |
+| `scripts/` | 트윈 재현과 민감도 계산, 추출기 비교, 보정 점검, 사용성 분석, 실데이터 점검, FHIR 예시 내보내기, 비밀번호 해시 생성 |
 | `tests/` | 엔진 테스트와 웹·모바일 화면 테스트(`test_app.py`) |
 
 ## 8. 역할 분담과 주요 판단

@@ -25,8 +25,10 @@ jobs:
         run: python -m pyflakes synapse_h app tests scripts application_mobile.py
       - name: Test with coverage
         run: python -m pytest -q --cov=synapse_h --cov-report=term-missing --cov-fail-under=90
-      - name: Reproduce digital-twin baseline (quick check)
-        run: python scripts/run_twin_experiment.py --episodes 2000 --reps 3 --out /tmp/twin
+      - name: Reproduce digital-twin baseline and sensitivity (quick check)
+        run: |
+          python scripts/run_twin_experiment.py --episodes 2000 --reps 3 --out /tmp/twin
+          python scripts/run_twin_sensitivity.py --episodes 1000 --reps 2 --out /tmp/twin
       - name: Extractor comparison and calibration pipeline (offline)
         run: |
           python scripts/compare_extractors.py --out /tmp/eval
