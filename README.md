@@ -4,11 +4,12 @@
 의뢰 메모를 구조화하고(의료진 확인 필수), 필요한 진료 역량이 있는 병원만 남긴 뒤, 이동 시간·승인 지연·거절 위험·
 병원 부하·데이터 불확실성을 함께 고려해 **설명 가능한 상위 3개 후보**를 보여 줍니다. 최종 결정과 연락은 사람이 합니다.
 
-> ⚠️ **데모입니다.** 기본 설정에서는 병원·환자·수용 점수가 모두 가상 예시입니다. '공공 데이터 연동'을 켜면 병원 병상·역량은
-> 국립중앙의료원 공공데이터를 쓰지만, 수용률·응답 시간은 가정값이고 수용 점수는 실제 데이터로 검증되지 않았습니다.
+> ⚠️ **데모입니다.** 기본 설정에서는 병원·환자·수용 점수가 모두 가상 예시입니다. 웹 앱 점검 화면의 '병원 목록 (공공데이터)'에서
+> 목록을 불러오면 병원 병상·역량은 국립중앙의료원 공공데이터를 쓰지만, 수용률·응답 시간은 가정값이고 수용 점수는 실제
+> 데이터로 검증되지 않았습니다.
 > 실제 환자 정보를 입력하거나 실제 진료 결정에 사용하지 마세요.
 
-- **Live demo:** [웹 앱 (8개 화면)](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
+- **Live demo:** [웹 앱](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
 - **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1dUAv_G42SmIornxu_kFAFIBWQmufqIU1/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
@@ -35,6 +36,9 @@ can load the live national emergency-department feed, and is not for clinical us
 - **Multi-patient allocation:** bed slots with a crowding penalty, solved with the Hungarian algorithm.
 - **Records and standards:** contact outcomes, SBAR handoff, an audit log that separates measured from assumed times, and
   FHIR R5 and KR Core 1.0.2 (R4) bundles that pass the official HL7 validator in CI.
+- **Web app:** a four-step page for the staff member arranging the transfer (note, check, call order, confirmation), and a
+  separate check area that runs the extractor, the ranking, the FHIR export and a small simulation each time it is opened
+  and says which of them work.
 - **Optional, enabled through deployment secrets:** the NEMC public emergency-department API, accounts with roles, and an
   append-only audit store with a hash chain.
 
@@ -54,13 +58,21 @@ obstetric capability, the nearest 26 km away, yet 25 hospitals refused that nigh
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code); 307 automated tests and CI check the engine and
+decisions. The code was implemented with an AI coding tool (Claude Code); 327 automated tests and CI check the engine and
 the main screen flows.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
-| 웹 앱 — 전원 오케스트레이터 | 모바일 앱 — 확인 → 추천 → 통화 결과 기록 |
+## 화면
+
+웹 앱은 두 부분으로 나뉩니다. 첫 화면은 의료진이 쓰는 **환자 전원**이고, 환자 정보, 내용 확인, 전화 순서, 전원 확정의 네 단계로
+진행됩니다. 오른쪽 위의 **점검 화면**은 프로그램이 잘 작동하는지 보는 곳입니다. 열 때마다 메모 읽기, 병원 추천, 표준 문서,
+시뮬레이션을 실제로 돌려 상태를 알려 주고, 추천 과정이나 감사 기록 같은 자세한 화면도 여기에서 엽니다.
+
+![환자 전원 화면의 전화 순서 단계. 먼저 전화할 병원과 다음 후보 두 곳](docs/images/transfer.png)
+
+| 점검 화면 | 모바일 앱 (확인, 추천, 통화 결과 기록) |
 |---|---|
-| ![orchestrator](docs/images/orchestrator.png) | ![mobile](docs/images/mobile.png) |
+| ![점검 화면. 기능마다 정상, 살펴보기, 꺼짐 상태를 표시](docs/images/check.png) | ![모바일 앱의 세 단계](docs/images/mobile.png) |
 
 ## 1. 해결하려는 문제
 
@@ -151,7 +163,7 @@ pytest --cov=synapse_h          # 엔진·화면 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 307개(엔진 커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 327개(엔진 커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
@@ -213,7 +225,7 @@ Python 3.12 이상, 저장소 최상위 폴더에서 실행하세요. 의존성 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate    # Windows: python -m venv .venv; .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-streamlit run app/streamlit_app.py        # 웹 앱 (8개 화면)
+streamlit run app/streamlit_app.py        # 웹 앱 (환자 전원, 점검 화면)
 streamlit run application_mobile.py       # 모바일·태블릿 앱 (설정 없는 한 화면)
 ```
 
@@ -262,7 +274,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `synapse_h/calibration.py`, `synapse_h/usability.py` | 수용 점수 보정 점검·재학습, 사용성 연구 요약 |
 | `synapse_h/twin.py` | 디지털 트윈, 민감도 분석, 반복 실험 신뢰구간 |
 | `synapse_h/finance.py` | 사업계획 매출 역산, 월별 현금 연결표 |
-| `app/` | 웹 앱 (개요, 오케스트레이터, 지역 상황실, 동시 배정, 공공 데이터 연동, 트윈, 감사, 사업 모델) |
+| `app/` | 웹 앱. `views/transfer.py`가 환자 전원 화면, `views/check.py`가 점검 홈이고 나머지 `views/`는 점검 화면에서 여는 자세한 화면 8개. `layout.py`는 메뉴와 공통 모양 |
 | `application_mobile.py` | 모바일·태블릿 앱 |
 | `scripts/` | 트윈 재현과 민감도 계산, 추출기 비교, 보정 점검, 사용성 분석, 실데이터 점검, FHIR 예시 내보내기, 비밀번호 해시 생성 |
 | `tests/` | 엔진 테스트와 웹·모바일 화면 테스트(`test_app.py`) |
@@ -272,7 +284,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 핵심 동작과 주요 화면 흐름은 자동 테스트 307개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 핵심 동작과 주요 화면 흐름은 자동 테스트 327개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 

@@ -49,7 +49,7 @@
 
 | 근거 | 위치 |
 |---|---|
-| 위해와 통제 표, 모델 카드 | 웹 앱 '감사 로그 · 안전' 화면 |
+| 위해와 통제 표, 모델 카드 | 웹 앱 점검 화면의 '감사 기록' |
 | 추가 전용 감사 로그(해시 체인), 계정·역할 | `synapse_h/audit_store.py`, `synapse_h/auth.py` |
 | 추출기 평가 (합성 메모 40건, 잘못된 값 제안 수)와 새 표현으로 찾은 오류 사례 | `evals/intake_notes.json`, `scripts/compare_extractors.py`, `tests/test_intake_safety.py` |
 | 보정 점검·재학습 파이프라인 | `synapse_h/calibration.py`, `scripts/evaluate_calibration.py` |
