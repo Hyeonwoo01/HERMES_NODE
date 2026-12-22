@@ -94,7 +94,7 @@ with tab_log:
                                file_name="synapse_h_audit.jsonl", mime="application/x-ndjson")
 
 with tab_pilot:
-    st.caption("사업계획서 v2의 Table 11 — 아래 임계값은 경영진 제안이며 달성 결과가 아닙니다. 데이터 분석 전 임상·통계 "
+    st.caption("사업계획서 v2.1의 Table 11 — 아래 임계값은 경영진 제안이며 달성 결과가 아닙니다. 데이터 분석 전 임상·통계 "
                "파트너와 확정합니다. ‘현재 세션’ 값은 이 데모 세션의 기록에서 계산됩니다.")
     st.dataframe(pd.DataFrame([
         ["주요 운영", "전원 요청→목적지 확정 시간 중앙값", "사전 정의 기준 대비 ≥7% 단축",
