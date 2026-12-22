@@ -344,6 +344,17 @@ def build_network(directory: list[dict], beds: list[dict], severe: list[dict],
     return Snapshot(hospitals, origins, now, unknown, skipped, regions=regions)
 
 
+def refresh_feed_ages(hospitals: list[Hospital], now: datetime | None = None) -> None:
+    """Age each feed from the provider's update time to ``now``.
+
+    ``feed_age_min`` is computed when a list is loaded; a list left open has to keep ageing, or a hospital
+    not heard from for an hour would still be recommended as fresh."""
+    now = now or datetime.now(timezone.utc)
+    for h in hospitals:
+        if h.updated_at:
+            h.feed_age_min = round(max(0.0, (now - datetime.fromisoformat(h.updated_at)).total_seconds() / 60), 1)
+
+
 def to_float(v) -> float | None:
     try:
         return float(_clean(v))

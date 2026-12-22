@@ -161,18 +161,21 @@ def _birth_year(case: CaseRecord, now: datetime) -> str:
 
 
 def _common(case: CaseRecord, now: datetime | None):
+    """Times and references. The vitals and "onset N minutes ago" were given when the clinician confirmed
+    the case, so they stay at that time however late the bundle is written."""
     now = now or datetime.now(timezone.utc)
-    ts = now.isoformat(timespec="seconds")
-    onset = (now - timedelta(minutes=case.onset_min)).isoformat(timespec="seconds")
+    seen = case.confirmed_at or now
+    onset = seen - timedelta(minutes=case.onset_min)
+    ts, seen_ts, onset_ts = (t.isoformat(timespec="seconds") for t in (now, seen, onset))
     pid = f"{case.case_id}-pt"
     enc_id = f"{case.case_id}-enc"
-    return now, ts, onset, pid, enc_id, _ref("Patient", pid), _ref("Encounter", enc_id)
+    return now, ts, seen_ts, onset_ts, pid, enc_id, _ref("Patient", pid), _ref("Encounter", enc_id)
 
 
 def case_bundle(case: CaseRecord, destination: Hospital | None = None,
                 now: datetime | None = None) -> dict:
     """FHIR R5 collection bundle."""
-    now, ts, onset, pid, enc_id, subject, enc = _common(case, now)
+    now, ts, seen, onset, pid, enc_id, subject, enc = _common(case, now)
     entries = [
         _entry({
             "resourceType": "Patient", "id": pid,
@@ -186,14 +189,14 @@ def case_bundle(case: CaseRecord, destination: Hospital | None = None,
             "class": [{"coding": [{"system": ACT_CODE, "code": "EMER", "display": "emergency"}]}],
             "subject": subject,
         }),
-        _entry(_ktas_obs(case, subject, enc, ts)),
-        _entry(_bp_obs(case, subject, enc, ts)),
+        _entry(_ktas_obs(case, subject, enc, seen)),
+        _entry(_bp_obs(case, subject, enc, seen)),
     ]
     for attr, codes, display, unit, _ in _VITALS:
         if getattr(case, attr) is not None:
-            entries.append(_entry(_vital_obs(case, attr, codes, display, unit, subject, enc, ts)))
+            entries.append(_entry(_vital_obs(case, attr, codes, display, unit, subject, enc, seen)))
     if case.gcs is not None:
-        entries.append(_entry(_gcs_obs(case, subject, enc, ts)))
+        entries.append(_entry(_gcs_obs(case, subject, enc, seen)))
     entries.append(_entry(_condition(case, subject, enc, onset)))
 
     caps = sorted(required_capabilities(case.pathway, case.age))
@@ -215,7 +218,7 @@ def case_bundle(case: CaseRecord, destination: Hospital | None = None,
 def kr_core_bundle(case: CaseRecord, destination: Hospital | None = None,
                    now: datetime | None = None) -> dict:
     """FHIR R4 collection bundle using KR Core 1.0.2 profiles where one fits."""
-    now, ts, onset, pid, enc_id, subject, enc = _common(case, now)
+    now, ts, seen, onset, pid, enc_id, subject, enc = _common(case, now)
 
     def profiled(resource: dict, profile: str | None) -> dict:
         if profile:
@@ -236,14 +239,14 @@ def kr_core_bundle(case: CaseRecord, destination: Hospital | None = None,
             "class": {"system": ACT_CODE, "code": "EMER", "display": "emergency"},
             "subject": subject,
         }, "krcore-encounter"),
-        profiled(_ktas_obs(case, subject, enc, ts), None),
-        profiled(_bp_obs(case, subject, enc, ts), "krcore-bloodpressure" if case.dbp is not None else None),
+        profiled(_ktas_obs(case, subject, enc, seen), None),
+        profiled(_bp_obs(case, subject, enc, seen), "krcore-bloodpressure" if case.dbp is not None else None),
     ]
     for attr, codes, display, unit, profile in _VITALS:
         if getattr(case, attr) is not None:
-            entries.append(profiled(_vital_obs(case, attr, codes, display, unit, subject, enc, ts), profile))
+            entries.append(profiled(_vital_obs(case, attr, codes, display, unit, subject, enc, seen), profile))
     if case.gcs is not None:
-        entries.append(profiled(_gcs_obs(case, subject, enc, ts), None))
+        entries.append(profiled(_gcs_obs(case, subject, enc, seen), None))
     entries.append(profiled(_condition(case, subject, enc, onset), None))
 
     caps = sorted(required_capabilities(case.pathway, case.age))

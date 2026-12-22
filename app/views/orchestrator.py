@@ -1,15 +1,16 @@
 """Case ranking workspace: capture → confirm → match → decide → learn."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import (INK, SIGNAL, TERM_COLORS, can, denied, designation_panel, esc, extract, header, hour,
-                    llm_extractor, next_case_id, plotly_layout)
+from common import (INK, SIGNAL, TERM_COLORS, can, context_notes, denied, designation_panel, esc, extract,
+                    fields_to_check, header, hour, llm_extractor, now_kst, old_list_warning, plotly_layout,
+                    red_flag_input)
 from synapse_h.capabilities import PATHWAYS, required_capabilities
 from synapse_h.data import SCENARIOS, travel_minutes
 from synapse_h.fhir import case_bundle, kr_core_bundle, schema_issues, validate_bundle
@@ -21,7 +22,6 @@ from synapse_h.readiness import CONFIDENCE_KO, predict_readiness
 
 ss = st.session_state
 ss.setdefault("orch", {"stage": "capture"})
-ss.setdefault("transfers", [])
 O = ss.orch
 SCEN = {s["id"]: s for s in SCENARIOS}
 REFUSAL_REASONS = ["가용 병상 없음", "담당 전문의 부재", "장비 사용 중", "중환자실 포화", "기타"]
@@ -37,6 +37,7 @@ def mode_label():
 
 
 header("Transfer Orchestrator · 전원 오케스트레이터", mode_label())
+old_list_warning()
 
 
 # ---------------------------------------------------------------------------
@@ -49,9 +50,10 @@ def capture():
     c1, c2 = st.columns([2, 1])
     sid = c1.selectbox("데모 시나리오 (합성 예시)", list(SCEN), format_func=lambda k: SCEN[k]["title"])
     origin_ids = list(ss.origins)
+    names = {k: o.name for k, o in ss.origins.items()}
     default = SCEN[sid]["origin"]
     oid = c2.selectbox("의뢰 기관", origin_ids, index=origin_ids.index(default) if default in origin_ids else 0,
-                       format_func=lambda k: ss.origins[k].name, key=f"origin_{sid}_{ss.data_source}")
+                       format_func=names.get, key=f"origin_{sid}_{ss.data_source}")
     note = st.text_area("의뢰서 (Referral note)", SCEN[sid]["note"], height=130, key=f"note_{sid}")
     st.caption("🔒 실제 환자의 이름·등록번호·연락처 등 개인정보를 입력하지 마세요. 합성 데모용 입력만 허용됩니다.")
     use_llm = False
@@ -103,7 +105,8 @@ def confirm():
         rows.append({
             "필드": FIELD_LABELS[name] + (" *" if name in REQUIRED_FIELDS else ""),
             "제안 값": "—" if value is None else str(value),
-            "상태": {"extracted": "✅ 추출", "missing": "⬜ 누락", "invalid": "⛔ 범위 밖"}[f.status],
+            "상태": {"extracted": "✅ 추출", "missing": "❓ 불명확" if f.evidence else "⬜ 누락",
+                   "invalid": "⛔ 범위 밖"}[f.status],
             "신뢰도": f"{f.confidence:.0%}" if f.confidence else "—",
             "근거": f.evidence,
             "메모": f.message,
@@ -111,11 +114,8 @@ def confirm():
     st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
     if res.red_flags:
         st.warning("🚩 Red flags: " + ", ".join(res.red_flags))
-    if res.notes:
-        st.info("ℹ️ 문맥 판단: " + " · ".join(res.notes))
-    if not res.can_proceed:
-        st.error(f"**자동 추출만으로는 진행할 수 없습니다 (Abstain).** {res.abstain_message}. "
-                 "아래 양식에서 원문 또는 의뢰 기관 확인 후 직접 입력하세요.")
+    context_notes(res.notes)
+    fields_to_check(res)
 
     if not can("confirm_case"):
         denied("케이스 확인")
@@ -145,9 +145,10 @@ def confirm():
         gcs = c2.number_input("GCS", value=f["gcs"].value, step=1)
         onset = c3.number_input("발병/LKW 후 경과(분) *", value=f["onset_min"].value, step=1)
         if onset is not None:
-            now = datetime.combine(datetime.today(), ss.clock)
+            now = now_kst()
             st.caption(f"⏱️ 절대 시각 확인: 발병/최종정상 시각 ≈ **{(now - timedelta(minutes=onset)):%H:%M}** "
                        f"(현재 {now:%H:%M} 기준)")
+        red_flags = red_flag_input(res.red_flags, "red_flags")
         if pathway:
             caps = required_capabilities(pathway, age)
             st.caption("필수 역량 (Hard constraints): " + ", ".join(CAPABILITY_LABELS[c] for c in sorted(caps)))
@@ -161,12 +162,12 @@ def confirm():
         values = dict(age=age, sex=sex, pathway=pathway, ktas=ktas, sbp=sbp, dbp=dbp, hr=hr,
                       spo2=spo2, rr=rr, gcs=gcs, onset_min=onset)
         try:
-            case = build_case("pending", O["origin_id"], values, res.note, res.red_flags, ss.user)
+            case = build_case("pending", O["origin_id"], values, res.note, red_flags, ss.user,
+                              datetime.now(timezone.utc))
         except ValueError as e:
             st.error(f"검증 실패: {e}")
             return
-        case.case_id = next_case_id()
-        ss.audit.case_opened(case.case_id, ss.mode, ss.user, **O.get("study", {}))
+        case.case_id = ss.audit.open_case("A-", 1060, ss.mode, ss.user, **O.get("study", {}))
         n_conf = sum(values[k] is not None for k in REQUIRED_FIELDS + OPTIONAL_FIELDS)
         O.update(stage="decide", case=case, refused=set(), contacts=[], revealed=False,
                  fields_confirmed=f"{n_conf}/{len(REQUIRED_FIELDS + OPTIONAL_FIELDS)}")
@@ -191,7 +192,7 @@ def case_header(case, rec):
     sex = {"male": "남", "female": "여"}[case.sex]
     st.markdown(
         f'<div class="sh-case"><span class="sh-eyebrow">Case {esc(case.case_id)} · {esc(ss.origins[case.origin_id].name)}</span>'
-        f'<div class="title">{esc(PATHWAYS[case.pathway].label)} • Pre-KTAS {case.ktas} • onset {case.onset_min:.0f} min ago {pill}</div>'
+        f'<div class="title">{esc(PATHWAYS[case.pathway].label)} • Pre-KTAS {case.ktas} • onset {case.minutes_since_onset():.0f} min ago {pill}</div>'
         f'<div class="sub">{case.age}세 {sex} · BP {case.sbp}/{case.dbp or "–"} · HR {case.hr} · SpO₂ {case.spo2}%'
         f'{" · GCS " + str(case.gcs) if case.gcs else ""} &nbsp;|&nbsp; 필요 역량: {esc(caps)} &nbsp;|&nbsp; '
         f'추출 필드 {O.get("fields_confirmed", "")} 의료진 확인</div></div>', unsafe_allow_html=True)
@@ -225,7 +226,8 @@ def cost_chart(rec):
 
 
 def log_recommendation(rec):
-    key = (rec.case.case_id, tuple(sorted(O["refused"])), ss.weights.as_tuple(), ss.mode, hour())
+    key = (rec.case.case_id, tuple(sorted(O["refused"])), ss.weights.as_tuple(), ss.mode, hour(),
+           tuple(o.hospital.id for o in rec.options))  # an ageing feed can change the list by itself
     if O.get("logged_key") != key:
         ss.audit.recommendation(rec, ss.mode)
         O["logged_key"] = key

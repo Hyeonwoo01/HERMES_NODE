@@ -115,6 +115,35 @@ def test_hours_are_accepted_when_converted():
     assert f.status == "extracted" and f.value == 60
 
 
+@pytest.mark.parametrize("value,quote,ok", [
+    (150, "발병 2시간 30분 전", True), (120, "발병 2시간 30분 전", False),
+    (120, "2시간", False),  # a shorter quote does not hide the 30 minutes
+    (180, "2~3시간 전", False),
+])
+def test_onset_is_checked_against_the_whole_duration(value, quote, ok):
+    note = "72세 남성, 편마비. 발병 2시간 30분 전." if "30분" in quote or quote == "2시간" else "72세 남성, 편마비. 2~3시간 전."
+    assert (verify_field(note, "onset_min", value, quote).status == "extracted") is ok
+
+
+def test_llm_does_not_settle_what_the_rules_found_unclear():
+    note = "72세 남성, 편마비, 실어증. Pre-KTAS 2-3. 발병 40분 전. 혈압 150/90, 맥박 90, 산소포화도 96%."
+    reply = answer(age={"value": 72, "evidence": "72세"}, sex={"value": "male", "evidence": "남성"},
+                   pathway={"value": "stroke", "evidence": "편마비", "alternatives": []},
+                   ktas={"value": 2, "evidence": "Pre-KTAS 2"}, onset_min={"value": 40, "evidence": "발병 40분 전"},
+                   sbp={"value": 150, "evidence": "150/90"}, dbp={"value": 90, "evidence": "150/90"},
+                   hr={"value": 90, "evidence": "맥박 90"}, spo2={"value": 96, "evidence": "96%"})
+    res = extractor(reply)[0].extract(note)
+    assert res.fields["ktas"].value is None and "범위" in res.fields["ktas"].message
+    assert res.fields["age"].value == 72 and not res.can_proceed
+
+
+def test_red_flags_only_the_llm_found_are_marked():
+    note = NOTE + " No seizure."
+    res = extractor(answer(red_flags=["경련", "임신"]))[0].extract(note)
+    assert res.red_flags == ["경련", "임신"]  # kept: the clinician decides
+    assert any("LLM만 찾은 위험 신호" in n and "경련" in n for n in res.notes)
+
+
 def test_alternative_pathways_send_the_choice_to_clinician():
     reply = answer(pathway={"value": "stroke", "evidence": "garbled speech", "alternatives": ["trauma"]})
     res = extractor(reply)[0].extract(NOTE)

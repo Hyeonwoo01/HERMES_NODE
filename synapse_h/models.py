@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 MODEL_VERSION = "synapse-h-core 0.1.0 · readiness-logit-v0 (synthetic)"
+KST = ZoneInfo("Asia/Seoul")  # clock times shown to clinicians
 
 # Capability vocabulary used by the Capability Registry (hard constraints).
 CAPABILITY_LABELS: dict[str, str] = {
@@ -96,6 +99,14 @@ class CaseRecord:
     red_flags: list[str] = field(default_factory=list)
     note: str = ""
     confirmed_by: str = ""
+    confirmed_at: datetime | None = None  # when the clinician confirmed the values; onset_min counts back from here
+
+    def minutes_since_onset(self, now: datetime | None = None) -> float:
+        """Onset until ``now``: a summary written later must not repeat the minutes entered at confirmation."""
+        if self.confirmed_at is None:
+            return self.onset_min
+        waited = (now or datetime.now(timezone.utc)) - self.confirmed_at
+        return self.onset_min + max(0.0, waited.total_seconds() / 60)
 
     @property
     def acuity_weight(self) -> float:

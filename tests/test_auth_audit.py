@@ -1,6 +1,7 @@
 """Accounts, permissions and the append-only audit store."""
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -107,3 +108,32 @@ def test_two_sessions_share_one_sequence(tmp_path):
     a.case_opened("A-2", "visible", at=3)
     assert [e["seq"] for e in SQLiteAuditStore(path).load()] == [1, 2, 3]
     assert SQLiteAuditStore(path).verify() == []
+
+
+def test_every_new_case_gets_its_own_number(tmp_path):
+    path = tmp_path / "audit.db"
+    first = AuditLog.from_store(SQLiteAuditStore(path))
+    assert first.open_case("A-", 1060, "visible", "kim", study_participant="P01") == "A-1061"
+    first.contact_outcome("A-1061", "H1", False, "가용 병상 없음")
+    first.system_event("login", user="kim")
+    # Two sessions that started before the next case, then a restart of the server.
+    b, c = AuditLog.from_store(SQLiteAuditStore(path)), AuditLog.from_store(SQLiteAuditStore(path))
+    assert [log.open_case("A-", 1060, "visible") for log in (b, c, first)] == ["A-1062", "A-1063", "A-1064"]
+    assert b.open_case("M-", 2000, "visible") == "M-2001"  # the mobile app numbers its own cases
+    later = AuditLog.from_store(SQLiteAuditStore(path))
+    new = later.open_case("A-", 1060, "visible")
+    assert new == "A-1065" and next(t for t in later.traces() if t.case_id == new).contacts == []
+    assert later.events[0]["study_participant"] == "P01" and later.store.verify() == []
+
+
+def test_sessions_opening_cases_at_the_same_moment_do_not_share_a_number(tmp_path):
+    store = SQLiteAuditStore(tmp_path / "audit.db")
+    with ThreadPoolExecutor(8) as pool:
+        ids = list(pool.map(lambda _: AuditLog(store=store).open_case("A-", 1060, "visible"), range(40)))
+    assert len(set(ids)) == 40 and store.verify() == []
+
+
+def test_case_numbers_without_a_store():
+    log = AuditLog()
+    log.case_opened("A-7", "visible")
+    assert [log.open_case("A-", 1060, "visible") for _ in range(2)] == ["A-1061", "A-1062"]

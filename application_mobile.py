@@ -9,9 +9,8 @@ Run from the repository root:  streamlit run application_mobile.py
 """
 
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 for p in (ROOT, ROOT / "app"):
@@ -20,13 +19,14 @@ for p in (ROOT, ROOT / "app"):
 
 import streamlit as st  # noqa: E402
 
-from common import (CSS, INK, auth_enabled, current_user, designation_panel, esc, extract, header,  # noqa: E402
-                    llm_extractor, make_audit, require_login)
+from common import (CSS, INK, auth_enabled, can, context_notes, current_user, denied, designation_panel,  # noqa: E402
+                    esc, extract, fields_to_check, header, llm_extractor, make_audit, now_kst, red_flag_input,
+                    require_login)
 from synapse_h.capabilities import PATHWAYS, required_capabilities  # noqa: E402
 from synapse_h.data import SCENARIOS, default_network, origins, travel_minutes  # noqa: E402
-from synapse_h.intake import FIELD_LABELS, REQUIRED_FIELDS, build_case  # noqa: E402
+from synapse_h.intake import FIELD_LABELS, OPTIONAL_FIELDS, build_case  # noqa: E402
 from synapse_h.models import CAPABILITY_LABELS  # noqa: E402
-from synapse_h.handoff import sbar  # noqa: E402
+from synapse_h.handoff import SEX_KO, sbar  # noqa: E402
 from synapse_h.optimizer import Weights, rank_destinations  # noqa: E402
 from synapse_h.readiness import CONFIDENCE_KO  # noqa: E402
 
@@ -59,7 +59,7 @@ if "m" not in ss:
     ss.m_network = default_network()
     ss.m_origins = origins()
     ss.m_audit = make_audit()
-    ss.m_seq = 2000
+    ss.m_drafts = 0
 ss.setdefault("current_user", None)
 ss.setdefault("user", "mobile clinician")
 ss.audit = ss.m_audit  # the shared login form records sign-ins here
@@ -72,10 +72,6 @@ REFUSAL_REASONS = ["가용 병상 없음", "담당 전문의 부재", "장비 �
 
 def clinician() -> str:
     return current_user().display_name if auth_enabled() else "mobile clinician"
-
-
-def now_kst() -> datetime:
-    return datetime.now(ZoneInfo("Asia/Seoul"))
 
 
 def reset():
@@ -96,12 +92,11 @@ header("응급 전원 추천", "Synthetic demo")
 # ---------------------------------------------------------------------------
 def make_case(values: dict, note: str, red_flags: list[str]):
     try:
-        case = build_case("pending", M["origin_id"], values, note, red_flags, f"{clinician()} (confirmed)")
+        case = build_case("pending", M["origin_id"], values, note, red_flags, f"{clinician()} (confirmed)",
+                          datetime.now(timezone.utc))
     except ValueError as e:
         return None, str(e)
-    ss.m_seq += 1
-    case.case_id = f"M-{ss.m_seq}"
-    ss.m_audit.case_opened(case.case_id, DEMO_MODE, clinician())
+    case.case_id = ss.m_audit.open_case("M-", 2000, DEMO_MODE, clinician())
     return case, ""
 
 
@@ -119,12 +114,52 @@ def highlight(note: str, fields) -> str:
     return "".join(out) + esc(note[pos:])
 
 
+def case_form(key: str, button: str, note: str = "", proposed: dict | None = None, red_flags: list[str] | None = None):
+    """The form behind both ways in: the extractor's proposals to check, or empty fields to fill."""
+    if not can("confirm_case"):
+        denied("케이스 확인")
+        return
+
+    def label(name):
+        if proposed is None or (name in OPTIONAL_FIELDS and proposed[name].status == "missing"):
+            return FIELD_LABELS[name] + (" · 선택 입력" if name in OPTIONAL_FIELDS else "")
+        return f"{FIELD_LABELS[name]} · {STATUS_TAG[proposed[name].status]}"
+
+    def number(col, name):
+        return col.number_input(label(name), value=proposed[name].value if proposed else None, step=1, key=f"{name}_{key}")
+
+    def choose(col, name, options, show=str):
+        value = proposed[name].value if proposed else None
+        return col.selectbox(label(name), options, index=options.index(value) if value in options else None,
+                             format_func=show, placeholder="선택", key=f"{name}_{key}")
+
+    with st.form(key):
+        c1, c2 = st.columns(2)
+        v = {"age": number(c1, "age"), "sex": choose(c2, "sex", list(SEX_KO), SEX_KO.get)}
+        v["pathway"] = choose(st, "pathway", list(PATHWAYS), lambda k: PATHWAYS[k].label)
+        c1, c2 = st.columns(2)
+        v["ktas"] = choose(c1, "ktas", [1, 2, 3, 4, 5])
+        v["onset_min"] = number(c2, "onset_min")
+        for names in (("sbp", "dbp", "hr"), ("spo2", "rr", "gcs")):
+            for col, name in zip(st.columns(3), names):
+                v[name] = number(col, name)
+        flags = red_flag_input(red_flags or [], key=f"flags_{key}")
+        if v["onset_min"] is not None:
+            seen = now_kst() - timedelta(minutes=v["onset_min"])
+            st.caption(f"⏱️ 발병/최종정상 시각 ≈ {seen:%H:%M} (지금 {now_kst():%H:%M})")
+        ok = st.form_submit_button(button, type="primary", width="stretch")
+    if ok:
+        case, err = make_case(v, note, flags)
+        if case:
+            go("result", case=case, refused=set(), contacts=[])
+        st.error(err)
+
+
 def input_view():
     st.markdown("**환자 정보를 넣고, 추출된 내용을 확인하면 받을 수 있는 병원을 추천합니다.**")
-    origin_ids = list(ss.m_origins)
-    M["origin_id"] = st.selectbox("의뢰 기관", origin_ids,
-                                  index=origin_ids.index(M.get("origin_id", "O1")),
-                                  format_func=lambda k: ss.m_origins[k].name)
+    names = {k: o.name for k, o in ss.m_origins.items()}
+    M["origin_id"] = st.selectbox("의뢰 기관", list(names), index=list(names).index(M.get("origin_id", "O1")),
+                                  format_func=names.get)
     tab_note, tab_form = st.tabs(["의뢰 메모로 입력", "항목별 직접 입력"])
 
     with tab_note:
@@ -142,31 +177,11 @@ def input_view():
             if not note.strip():
                 st.error("의뢰 메모를 입력하세요.")
             else:
-                ss.m_seq += 1
-                go("confirm", note=note, extraction=extract(note, use_llm), draft_id=ss.m_seq)
+                ss.m_drafts += 1
+                go("confirm", note=note, extraction=extract(note, use_llm), draft_id=ss.m_drafts)
 
     with tab_form:
-        with st.form("direct"):
-            c1, c2 = st.columns(2)
-            age = c1.number_input("나이", value=None, step=1)
-            sex = c2.selectbox("성별", ["male", "female"], index=None,
-                               format_func=lambda s: {"male": "남", "female": "여"}[s], placeholder="선택")
-            pathway = st.selectbox("임상 경로", list(PATHWAYS), index=None,
-                                   format_func=lambda k: PATHWAYS[k].label, placeholder="선택")
-            c1, c2 = st.columns(2)
-            ktas = c1.selectbox("Pre-KTAS", [1, 2, 3, 4, 5], index=None, placeholder="선택")
-            onset = c2.number_input("발병 후 경과(분)", value=None, step=1)
-            c1, c2, c3 = st.columns(3)
-            sbp = c1.number_input("수축기 혈압", value=None, step=1)
-            hr = c2.number_input("맥박", value=None, step=1)
-            spo2 = c3.number_input("SpO₂ %", value=None, step=1)
-            if st.form_submit_button("✅ 입력 확인 · 추천 보기", type="primary", width="stretch"):
-                values = dict(age=age, sex=sex, pathway=pathway, ktas=ktas, onset_min=onset,
-                              sbp=sbp, hr=hr, spo2=spo2)
-                case, err = make_case(values, "", [])
-                if case:
-                    go("result", case=case, refused=set(), contacts=[])
-                st.error(err)
+        case_form("direct", "✅ 입력 확인 · 추천 보기")
 
 
 # ---------------------------------------------------------------------------
@@ -177,49 +192,10 @@ def confirm_view():
     f = res.fields
     st.markdown('<span class="sh-eyebrow">의료진 확인</span>', unsafe_allow_html=True)
     st.markdown("**메모에서 읽은 값을 원문과 대조해 확인하세요.** 확인한 값만 추천에 사용합니다.")
-    if res.notes:
-        st.info("ℹ️ " + " · ".join(res.notes))
     st.markdown(f'<div class="sh-case">{highlight(res.note, f)}</div>', unsafe_allow_html=True)
-    if res.red_flags:
-        st.warning("🚩 " + ", ".join(res.red_flags))
-    need = res.missing + [k for k in res.invalid if k in REQUIRED_FIELDS]
-    if need:
-        st.warning("⚠ 표시된 항목을 채우거나 고쳐 주세요: " + ", ".join(FIELD_LABELS[k] for k in need))
-
-    def lab(name):
-        return f"{FIELD_LABELS[name]} · {STATUS_TAG[f[name].status]}"
-
-    d = M["draft_id"]
-    with st.form(f"confirm_{d}"):
-        c1, c2 = st.columns(2)
-        age = c1.number_input(lab("age"), value=f["age"].value, step=1, key=f"age_{d}")
-        sex = c2.selectbox(lab("sex"), ["male", "female"],
-                           index=["male", "female"].index(f["sex"].value) if f["sex"].value else None,
-                           format_func=lambda x: {"male": "남", "female": "여"}[x], placeholder="선택", key=f"sex_{d}")
-        keys = list(PATHWAYS)
-        pathway = st.selectbox(lab("pathway"), keys, index=keys.index(f["pathway"].value) if f["pathway"].value else None,
-                               format_func=lambda k: PATHWAYS[k].label, placeholder="선택", key=f"pw_{d}")
-        c1, c2 = st.columns(2)
-        ktas = c1.selectbox(lab("ktas"), [1, 2, 3, 4, 5],
-                            index=f["ktas"].value - 1 if f["ktas"].status == "extracted" else None,
-                            placeholder="선택", key=f"ktas_{d}")
-        onset = c2.number_input(lab("onset_min"), value=f["onset_min"].value, step=1, key=f"onset_{d}")
-        c1, c2, c3 = st.columns(3)
-        sbp = c1.number_input(lab("sbp"), value=f["sbp"].value, step=1, key=f"sbp_{d}")
-        hr = c2.number_input(lab("hr"), value=f["hr"].value, step=1, key=f"hr_{d}")
-        spo2 = c3.number_input(lab("spo2"), value=f["spo2"].value, step=1, key=f"spo2_{d}")
-        if onset is not None:
-            st.caption(f"⏱️ 발병/최종정상 시각 ≈ {(now_kst() - timedelta(minutes=onset)):%H:%M} (지금 {now_kst():%H:%M})")
-        ok = st.form_submit_button("✅ 원문과 맞습니다 · 추천 보기", type="primary", width="stretch")
-    if ok:
-        values = dict(age=age, sex=sex, pathway=pathway, ktas=ktas, onset_min=onset, sbp=sbp, hr=hr, spo2=spo2,
-                      dbp=f["dbp"].value if f["dbp"].status == "extracted" else None,
-                      rr=f["rr"].value if f["rr"].status == "extracted" else None,
-                      gcs=f["gcs"].value if f["gcs"].status == "extracted" else None)
-        case, err = make_case(values, res.note, res.red_flags)
-        if case:
-            go("result", case=case, refused=set(), contacts=[])
-        st.error(err)
+    context_notes(res.notes)
+    fields_to_check(res)
+    case_form(f"confirm_{M['draft_id']}", "✅ 원문과 맞습니다 · 추천 보기", res.note, f, res.red_flags)
     if st.button("← 메모 다시 쓰기", width="stretch"):
         go("input")
 
@@ -230,7 +206,7 @@ def confirm_view():
 def summary(case):
     sex = {"male": "남", "female": "여"}[case.sex]
     caps = ", ".join(CAPABILITY_LABELS[c] for c in sorted(required_capabilities(case.pathway, case.age)))
-    chips = [f"{case.age}세 {sex}", f"Pre-KTAS {case.ktas}", f"발병 {case.onset_min:.0f}분",
+    chips = [f"{case.age}세 {sex}", f"Pre-KTAS {case.ktas}", f"발병 {case.minutes_since_onset():.0f}분",
              f"BP {case.sbp}", f"HR {case.hr}", f"SpO₂ {case.spo2}%"]
     st.markdown(
         f'<div class="sh-case"><span class="sh-eyebrow">{esc(ss.m_origins[case.origin_id].name)}</span>'
@@ -257,45 +233,53 @@ def result_view():
     case = M["case"]
     rec = rank_destinations(case, ss.m_network, ss.m_origins[case.origin_id], Weights(),
                             now_kst().hour, M["refused"])
-    if M.get("logged") != (case.case_id, len(M["refused"])):
+    shown = (case.case_id, len(M["refused"]), tuple(o.hospital.id for o in rec.options))
+    if M.get("logged") != shown:
         ss.m_audit.recommendation(rec, DEMO_MODE)
-        M["logged"] = (case.case_id, len(M["refused"]))
+        M["logged"] = shown
     summary(case)
     if M["refused"]:
         st.info("거절한 병원을 빼고 다시 추천했습니다.")
+    may_decide = can("decide")
+    if not may_decide:
+        denied("병원 선택")
 
     if rec.escalate:
         st.markdown(f'<div class="sh-esc"><span class="sh-eyebrow">의료지도 연락 필요</span>'
                     f'{esc(rec.escalation_reason)}</div>', unsafe_allow_html=True)
         st.write("")
-        if not rec.options and st.button("📞 의료지도(Medical Control) 연락", type="primary", width="stretch"):
-            ss.m_audit.decision(case.case_id, None, None, rec.escalation_reason, DEMO_MODE)
+        if may_decide and not rec.options and st.button("📞 의료지도(Medical Control) 연락", type="primary",
+                                                        width="stretch"):
+            ss.m_audit.decision(case.case_id, None, None, rec.escalation_reason, DEMO_MODE, clinician())
             go("done", outcome="escalated")
-    designation_panel(ss.m_audit, rec, ss.m_origins[case.origin_id].name, {h.id: h for h in ss.m_network},
-                      len(M["refused"]), clinician(), M, "m_designation")
+    if may_decide:
+        designation_panel(ss.m_audit, rec, ss.m_origins[case.origin_id].name, {h.id: h for h in ss.m_network},
+                          len(M["refused"]), clinician(), M, "m_designation")
 
     for o in rec.options:
         st.markdown(card(o), unsafe_allow_html=True)
+        if not may_decide:
+            continue
         label = f"📞 {o.hospital.name} 선택 · 통화 결과 기록"
         if st.button(label, key=f"pick_{o.hospital.id}", type="primary" if o.rank == 1 else "secondary",
                      width="stretch"):
             if o.rank == 1:
-                ss.m_audit.decision(case.case_id, o.hospital.id, 1, mode=DEMO_MODE)
+                ss.m_audit.decision(case.case_id, o.hospital.id, 1, mode=DEMO_MODE, user=clinician())
                 go("contact", contact=o.hospital.id, contact_rank=1)
             M["pending_override"] = o.hospital.id
             st.rerun()
         if M.get("pending_override") == o.hospital.id:
             reason = st.pills("1순위가 아닌 병원을 고른 이유", OVERRIDE_REASONS, key=f"why_{o.hospital.id}")
             if st.button("이 병원 선택", key=f"confirm_{o.hospital.id}", width="stretch", disabled=not reason):
-                ss.m_audit.decision(case.case_id, o.hospital.id, o.rank, reason, DEMO_MODE)
+                ss.m_audit.decision(case.case_id, o.hospital.id, o.rank, reason, DEMO_MODE, clinician())
                 go("contact", contact=o.hospital.id, contact_rank=o.rank, pending_override=None)
 
     if rec.options:
         st.markdown(f'<div class="sh-why"><span class="sh-eyebrow">1순위인 이유</span>{esc(rec.why_top)}</div>',
                     unsafe_allow_html=True)
         st.write("")
-        if st.button("📞 의료지도(Medical Control) 연락", width="stretch"):
-            ss.m_audit.decision(case.case_id, None, None, "사용자 판단", DEMO_MODE)
+        if may_decide and st.button("📞 의료지도(Medical Control) 연락", width="stretch"):
+            ss.m_audit.decision(case.case_id, None, None, "사용자 판단", DEMO_MODE, clinician())
             go("done", outcome="escalated")
     if st.button("← 처음으로", width="stretch"):
         reset()
@@ -314,6 +298,9 @@ def contact_view():
                 '</div>', unsafe_allow_html=True)
     st.caption("통화할 때 쓸 전원 의뢰 요약 (길게 눌러 복사)")
     st.code(sbar(case, ss.m_origins[case.origin_id].name, contacts=M["contacts"] + [h.name]), language=None, wrap_lines=True)
+    if not can("record_outcome"):
+        denied("통화 결과 기록")
+        return
     if st.button("✅ 수용했어요", type="primary", width="stretch"):
         ss.m_audit.contact_outcome(case.case_id, h.id, True, recommended_rank=M.get("contact_rank"))
         M["contacts"].append(h.name)

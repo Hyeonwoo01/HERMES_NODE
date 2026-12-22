@@ -1,5 +1,8 @@
 """High-risk obstetric pathway, long-distance prompt and control-room designation requests."""
 
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
 from synapse_h.audit import AuditLog
 from synapse_h.capabilities import required_capabilities
 from synapse_h.data import SCENARIOS, air_minutes, default_network, origins, travel_minutes
@@ -59,8 +62,11 @@ def test_designation_is_advised_after_refusals_time_or_no_candidate():
     assert "거절" in designation_due(rec, DESIGNATION_RULES["after_refusals"], 5)
     assert "미확정" in designation_due(rec, 0, DESIGNATION_RULES["after_minutes"] + 1)
     nobody = rank_destinations(ob_case(), net, org, refused={"H3"})
-    assert not nobody.options and "없음" in designation_due(nobody, 1, 1)
-    assert "이송병원 지정" in nobody.escalation_reason
+    assert not nobody.options and "거절" in designation_due(nobody, 1, 1)  # it had one, which refused
+    assert "거절" in nobody.escalation_reason and "이송병원 지정" in nobody.escalation_reason
+    nothing = rank_destinations(ob_case(), [h for h in net if h.id != "H3"], org)
+    assert not nothing.options and "갖춘 병원이 지역 네트워크에 없음" in designation_due(nothing, 0, 1)
+    assert "거절" not in nothing.escalation_reason
     calm = build_case("C-1", "O1", dict(age=50, sex="male", pathway="gi_bleed", ktas=3, onset_min=60,
                                         sbp=120, hr=80, spo2=99))
     assert designation_due(rank_destinations(calm, net, origins()["O1"]), 5, 90) == ""  # not severe
@@ -88,9 +94,21 @@ def test_request_lists_refusals_candidates_and_is_audited():
     assert log.metrics()["designation_requests"] == 1 and log.metrics()["cases"] == 1
 
 
-def test_unreported_bed_counts_keep_a_hospital_as_a_call_first_candidate():
-    from dataclasses import replace
+def test_request_after_every_capable_hospital_refused():
+    org = origins()["O3"]
+    confirmed = datetime(2026, 10, 13, 1, 0, tzinfo=timezone.utc)
+    case = replace(ob_case(), confirmed_at=confirmed)
+    rec = rank_destinations(case, default_network(), org, refused={"H3"})
+    contacts = [{"hospital": "H3", "accepted": False, "reason": "가용 병상 없음", "t": confirmed.timestamp()}]
+    req = designation_request(rec, org.name, contacts, {h.id: h for h in default_network()},
+                              designation_due(rec, 1, 60), 60, now=confirmed + timedelta(minutes=60))
+    text = format_request(req)
+    assert req["patient"]["onset_min"] == case.onset_min + 60  # an hour of calls later, not the minutes entered then
+    assert f"발병 {case.onset_min + 60:.0f}분 전" in text and "11:00 작성" in text  # 02:00 UTC in Korea
+    assert "적합 병원이 모두 거절함" in text and "적합 병원 없음" not in text
 
+
+def test_unreported_bed_counts_keep_a_hospital_as_a_call_first_candidate():
     net, org = default_network(), origins()["O1"]
     stroke = build_case("S-1", "O1", dict(age=72, sex="male", pathway="stroke", ktas=2, onset_min=43,
                                           sbp=160, dbp=90, hr=92, spo2=96))

@@ -17,6 +17,7 @@ import json
 import sqlite3
 import threading
 from pathlib import Path
+from typing import Callable
 
 GENESIS = "0" * 64
 
@@ -54,14 +55,19 @@ class SQLiteAuditStore:
         self._conn.executescript(_SCHEMA)
         self._lock = threading.Lock()
 
-    def append(self, entry: dict) -> dict:
-        """Persist one event; ``seq`` is assigned by the store so concurrent sessions never collide."""
+    def append(self, entry: dict, pick_id: Callable[[list[str]], str] | None = None) -> dict:
+        """Persist one event; ``seq`` is assigned by the store so concurrent sessions never collide.
+
+        ``pick_id(used_ids)`` names a new case in the same transaction, for the same reason."""
         with self._lock:
             self._conn.execute("BEGIN IMMEDIATE")
             try:
                 row = self._conn.execute("SELECT seq, hash FROM audit_events ORDER BY seq DESC LIMIT 1").fetchone()
                 seq, prev = (row[0] + 1, row[1]) if row else (1, GENESIS)
                 entry = {**entry, "seq": seq}
+                if pick_id is not None:
+                    used = self._conn.execute("SELECT DISTINCT case_id FROM audit_events").fetchall()
+                    entry["case_id"] = pick_id([r[0] for r in used])
                 payload = _canonical(entry)
                 self._conn.execute(
                     "INSERT INTO audit_events (seq, t, case_id, event, payload, prev_hash, hash) VALUES (?,?,?,?,?,?,?)",

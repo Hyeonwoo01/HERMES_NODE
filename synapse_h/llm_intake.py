@@ -7,7 +7,8 @@ Nothing the model returns is trusted on its own:
    is left for the clinician.
 2. Values go through the same range checks as the rule-based extractor.
 3. The rule-based extractor runs on the same note. Where both found a value and
-   they disagree, neither is used and the clinician is asked.
+   they disagree, or the rules found the wording unclear (a range, two values),
+   neither is used and the clinician is asked.
 4. Any failure (no key, API error, refusal, malformed reply) falls back to the
    rule-based result, so the app behaves exactly as before.
 5. Notes that look like they contain identifiers are never sent.
@@ -21,13 +22,12 @@ import re
 from dataclasses import replace
 
 from .capabilities import PATHWAYS, PEDIATRIC_AGE_LIMIT
-from .intake import (FIELD_LABELS, OPTIONAL_FIELDS, RED_FLAGS, REQUIRED_FIELDS,
-                     IntakeResult, RuleBasedExtractor, _validate)
+from .intake import (FIELD_LABELS, OPTIONAL_FIELDS, RED_FLAG_LABELS, REQUIRED_FIELDS,
+                     IntakeResult, RuleBasedExtractor, _validate, durations, has_range)
 from .llm import LLMClient, LLMError
 from .models import ExtractedField
 
 NUMERIC_FIELDS = ("age", "ktas", "onset_min", "sbp", "dbp", "hr", "spo2", "rr", "gcs")
-RED_FLAG_LABELS = sorted(set(RED_FLAGS.values()))
 LLM_CONFIDENCE = 0.85
 AGREED_CONFIDENCE = 0.95
 
@@ -49,7 +49,9 @@ Rules:
   negated ("no facial droop", "뇌졸중 배제") or only past history ("history of stroke", "과거력")
   does not support a pathway; list it in context_notes instead.
 - Never infer or estimate a value that is not written. Use null when a value is missing,
-  ambiguous, or written in a form you would have to convert by guessing.
+  ambiguous, or written in a form you would have to convert by guessing. A range ("Pre-KTAS 2-3"),
+  a changing value ("88% -> 96%") or two different readings are ambiguous.
+- age and sex are the patient's, not those of a guardian, caller or bystander.
 - evidence must be copied character for character from the note (the shortest span that
   contains the value). Use "" when value is null.
 - onset_min is minutes since symptom onset or last known well. Convert hours to minutes.
@@ -61,7 +63,8 @@ Rules:
 - pathway is the single best-supported clinical pathway from the list. Put other pathways the
   current findings also support into alternatives. If the patient is under {peds} years old with
   trauma or a pediatric emergency, the pathway is "pediatric". Use null if nothing supports one.
-- red_flags lists only labels from the allowed list that the note states.
+- red_flags lists only labels from the allowed list that the note states as present. Leave out what it
+  denies ("no seizure", "항응고제 복용 안 함").
 """
 
 
@@ -122,11 +125,10 @@ def _numbers(text: str) -> list[float]:
     return [float(x) for x in re.findall(r"\d+(?:\.\d+)?", text)]
 
 
-def _number_supported(name: str, value: int, evidence: str) -> bool:
-    nums = _numbers(evidence)
-    if name == "onset_min":
-        return any(n == value or n * 60 == value for n in nums)
-    return value in nums
+def _number_supported(name: str, value: int, note: str, span: tuple[int, int]) -> bool:
+    if name == "onset_min" and durations(note, span):
+        return value in durations(note, span)
+    return value in _numbers(note[span[0]:span[1]])
 
 
 def _check_validate(data: dict) -> None:
@@ -149,7 +151,9 @@ def verify_field(note: str, name: str, value, evidence: str) -> ExtractedField:
                               message=f"LLM이 제시한 근거('{evidence}')가 원문에 없음 — 직접 확인")
     quoted = note[span[0]:span[1]]
     if name in NUMERIC_FIELDS:
-        if not _number_supported(name, value, quoted):
+        if has_range(quoted):
+            return ExtractedField(name, None, "missing", 0.0, quoted, span, "범위로 적힘 — 하나의 값으로 확인해 입력")
+        if not _number_supported(name, value, note, span):
             return ExtractedField(name, None, "missing", 0.0, quoted, span,
                                   f"LLM 값 {value}이(가) 근거 원문의 숫자와 맞지 않음 — 직접 확인")
         status, msg = _validate(name, value)
@@ -180,8 +184,8 @@ def merge(name: str, llm: ExtractedField, rule: ExtractedField, notes: list[str]
         notes.append(f"{FIELD_LABELS[name]}: {msg}")
         return ExtractedField(name, None, "missing", 0.0, llm.evidence, llm.span, msg)
     if has_l:
-        if name == "pathway" and "충돌" in rule.message:  # the rule extractor saw conflicting evidence
-            msg = f"LLM 제안: {_label(name, llm.value)} · 규칙 기반 판단: {rule.message} — 의료진이 선택"
+        if rule.status == "missing" and rule.evidence:  # the rules saw something here, but not one clear value
+            msg = f"LLM 제안: {_label(name, llm.value)} · 규칙 기반 판단: {rule.message}"
             return ExtractedField(name, None, "missing", 0.0, llm.evidence, llm.span, msg)
         return replace(llm, message=llm.message or "LLM만 찾음 (근거 원문 확인됨)")
     if has_r:
@@ -228,7 +232,10 @@ class LLMExtractor:
             fields["pathway"] = ExtractedField("pathway", None, "missing", 0.0, fields["pathway"].evidence,
                                                fields["pathway"].span, msg)
 
-        red = sorted(set(rule.red_flags) | {f for f in data.get("red_flags", []) if f in RED_FLAG_LABELS})
+        llm_only = [f for f in data.get("red_flags", []) if f in RED_FLAG_LABELS and f not in rule.red_flags]
+        if llm_only:
+            notes.append(f"LLM만 찾은 위험 신호: {', '.join(dict.fromkeys(llm_only))} — 원문에서 확인 필요")
+        red = sorted({*rule.red_flags, *llm_only})
         notes += [f"LLM 문맥 메모: {n}" for n in data.get("context_notes", []) if str(n).strip()][:6]
         return IntakeResult(note=note, fields=fields, red_flags=red, notes=list(dict.fromkeys(notes)),
                             source=f"LLM ({model}) + 규칙 교차 확인")

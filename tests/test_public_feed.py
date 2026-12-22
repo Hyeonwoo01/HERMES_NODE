@@ -4,10 +4,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from synapse_h.data import SCENARIOS
+from synapse_h.data import SCENARIOS, default_network
 from synapse_h.intake import RuleBasedExtractor, build_case
 from synapse_h.optimizer import rank_destinations
-from synapse_h.public_feed import (KST, NEMCClient, PublicFeedError, build_network, flag, load_region,
+from synapse_h.public_feed import (KST, NEMCClient, PublicFeedError, build_network, flag, load_region, refresh_feed_ages,
                                    parse_items, sample_client)
 
 
@@ -51,6 +51,23 @@ def test_live_network_runs_through_the_ranking_engine(snap):
     assert rec.options and rec.options[0].hospital.id in {"X9000001", "X9000002", "X9000003"}
     excluded = {e.hospital.id: e.reason for e in rec.excluded}
     assert "X9000006" in excluded  # stale feed (95 min) is never ranked
+
+
+def test_a_list_left_open_keeps_ageing(snap):
+    """An hour after loading, the feeds are an hour older and no longer count as current."""
+    before = {h.id: h.feed_age_min for h in snap.hospitals}
+    refresh_feed_ages(snap.hospitals, snap.fetched_at + timedelta(minutes=61))
+    reported = [h for h in snap.hospitals if h.updated_at]
+    assert reported and all(h.feed_age_min == pytest.approx(before[h.id] + 61, abs=0.1) for h in reported)
+    stroke = next(s for s in SCENARIOS if s["id"] == "stroke")
+    values = {k: f.value for k, f in RuleBasedExtractor().extract(stroke["note"]).fields.items()}
+    rec = rank_destinations(build_case("L-1", next(iter(snap.origins)), values), snap.hospitals,
+                            next(iter(snap.origins.values())))
+    assert not rec.options and any("미갱신" in e.reason for e in rec.excluded)
+    synthetic = default_network()
+    ages = [h.feed_age_min for h in synthetic]
+    refresh_feed_ages(synthetic)
+    assert [h.feed_age_min for h in synthetic] == ages  # simulated ages are set by hand, not by the clock
 
 
 def test_trauma_needs_a_regional_designation_list():

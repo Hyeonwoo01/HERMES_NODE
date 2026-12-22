@@ -33,7 +33,7 @@ PATHWAYS: dict[str, Pathway] = {
             "중증 외상 (Severe trauma)",
             frozenset({"CT", "trauma_surgery", "OR", "ICU"}),
             ("car crash", "motor vehicle", "multi-trauma", "multitrauma", "fast positive",
-             "fall from height", "stab", "gunshot", "trauma", "교통사고", "다발성 외상",
+             "fall from height", "fell from height", "stab", "gunshot", "trauma", "교통사고", "다발성 외상",
              "중증외상", "추락", "자상"),
         ),
         Pathway(

@@ -3,11 +3,11 @@
 import pandas as pd
 import streamlit as st
 
-from common import can, denied, header, secrets
+from common import can, denied, header, secrets, use_network
 from synapse_h.data import default_network, origins
 from synapse_h.models import CAPABILITY_LABELS
 from synapse_h.public_feed import (ASSUMPTIONS, NOT_IN_API, NEMCClient, PublicFeedError, load_region,
-                                   sample_client)
+                                   refresh_feed_ages, sample_client)
 
 ss = st.session_state
 SIDO = ["서울특별시", "부산광역시", "대구광역시", "인천광역시", "광주광역시", "대전광역시", "울산광역시",
@@ -65,6 +65,7 @@ if b2.button("🧪 샘플 응답으로 미리보기 (합성)", width="stretch"):
 
 snap = ss.get("live_snapshot")
 if snap is not None:
+    refresh_feed_ages(snap.hospitals)
     kind = ss.get("live_kind")
     st.caption(("합성 샘플 응답 (공공데이터 형식, 가상 병원)" if kind == "sample" else snap.source)
                + f" · 불러온 시각 {snap.fetched_at:%H:%M:%S} UTC · 병원 {len(snap.hospitals)}곳"
@@ -78,12 +79,11 @@ if snap is not None:
         st.caption("제외: " + "; ".join(snap.skipped))
     c1, c2 = st.columns(2)
     if c1.button("✅ 이 병원 목록으로 추천하기", type="primary", width="stretch"):
-        ss.network, ss.origins = snap.hospitals, snap.origins
-        ss.data_source = "live" if kind == "live" else "sample"
+        use_network(snap.hospitals, snap.origins, "live" if kind == "live" else "sample", snap.fetched_at)
         ss.orch = {"stage": "capture"}
         st.success("전원 오케스트레이터가 이 병원 목록을 씁니다. 의뢰 기관도 이 지역 목록에서 고르세요.")
     if c2.button("↩ 합성 네트워크로 되돌리기", width="stretch"):
-        ss.network, ss.origins, ss.data_source = default_network(), origins(), "synthetic"
+        use_network(default_network(), origins(), "synthetic")
         ss.orch = {"stage": "capture"}
         st.rerun()
 

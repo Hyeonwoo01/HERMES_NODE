@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import time as _time
-from datetime import time
+from datetime import datetime, time, timezone
 
 import streamlit as st
 
@@ -14,10 +15,13 @@ from synapse_h.audit_store import SQLiteAuditStore
 from synapse_h.auth import DEMO_PERMISSIONS, ROLE_LABELS, User, UserStore
 from synapse_h.data import CONCURRENT_CASES, default_network, origins
 from synapse_h.designation import designation_due, designation_request, format_request
-from synapse_h.intake import RuleBasedExtractor, build_case
+from synapse_h.intake import RED_FLAG_LABELS, RuleBasedExtractor, build_case
 from synapse_h.llm import LLMClient, LLMConfig
 from synapse_h.llm_intake import LLMExtractor
+from synapse_h.models import KST
 from synapse_h.optimizer import TERM_LABELS, Weights
+from synapse_h.public_feed import refresh_feed_ages
+from synapse_h.readiness import STALE_THRESHOLD_MIN
 
 # Warm editorial design tokens (cream canvas, ink, signal orange).
 CANVAS, LIFTED, WHITE = "#F3F0EE", "#FCFBFA", "#FFFFFF"
@@ -77,12 +81,34 @@ def init_state() -> None:
         ss.audit = make_audit()
     if "concurrent" not in ss:
         ss.concurrent = [build_case(d["case_id"], d["origin_id"], d) for d in CONCURRENT_CASES]
-    ss.setdefault("case_seq", 1060)
+    ss.setdefault("transfers", [])
     ss.setdefault("mode", "visible")
     ss.setdefault("clock", time(14, 32))
     ss.setdefault("user", "전원 간호사 김OO")
     ss.setdefault("weights", Weights())
     ss.setdefault("current_user", None)
+    if ss.data_source != "synthetic":  # a loaded list gets older while the page stays open
+        refresh_feed_ages(ss.network)
+
+
+def use_network(network, places, source: str, loaded_at: datetime | None = None) -> None:
+    """Switch every page to another hospital list. Transfers recorded on the old list do not carry over."""
+    ss = st.session_state
+    ss.network, ss.origins, ss.data_source, ss.network_loaded_at = network, places, source, loaded_at
+    ss.transfers = []
+
+
+def old_list_warning() -> None:
+    """Ask for a reload once the loaded hospital list is older than the freshness threshold."""
+    loaded = st.session_state.get("network_loaded_at")
+    age = (datetime.now(timezone.utc) - loaded).total_seconds() / 60 if loaded else 0
+    if age > STALE_THRESHOLD_MIN:
+        st.warning(f"병원 목록을 불러온 지 {age:.0f}분 지났습니다. 병상 정보도 그만큼 오래됐으니 "
+                   "'공공 데이터 연동' 화면에서 다시 불러오세요.")
+
+
+def now_kst() -> datetime:
+    return datetime.now(KST)
 
 
 def auth_enabled() -> bool:
@@ -162,6 +188,33 @@ def synthetic_only(page: str) -> None:
         st.stop()
 
 
+def md(text: str) -> str:
+    """Text from a note exactly as written: Markdown would strike through the middle of "2~3 … 4~5"."""
+    return re.sub(r"([\\`*_{}\[\]()<>#+\-.!|~$:])", r"\\\1", text)
+
+
+def context_notes(notes: list[str]) -> None:
+    """What the extractor left out or wants checked, one line each."""
+    if notes:
+        st.info("ℹ️ 문맥 판단\n" + "\n".join(f"- {md(n)}" for n in notes))
+
+
+def fields_to_check(res) -> None:
+    """The fields left for the clinician, each with the reason."""
+    lines = "\n".join(f"- {label}: {md(why)}" for label, why in res.to_check)
+    if not res.can_proceed:
+        st.error("**자동 추출만으로는 진행할 수 없습니다 (Abstain).** 원문이나 의뢰 기관에 확인해 아래 양식에 직접 "
+                 "입력하세요.\n" + lines)
+    elif lines:
+        st.warning("⚠ 원문에서 확인해 주세요.\n" + lines)
+
+
+def red_flag_input(found: list[str], key: str) -> list[str]:
+    """Red flags reach the receiving hospital in the handoff, so the clinician can add or remove them."""
+    return st.pills("🚩 위험 신호 — 수용 병원에 전달됩니다. 원문과 다르면 눌러서 켜거나 끄세요.", RED_FLAG_LABELS,
+                    selection_mode="multi", default=found, key=key)
+
+
 def denied(permission_label: str) -> None:
     u = current_user()
     st.warning(f"현재 권한({ROLE_LABELS.get(u.role, u.role)})으로는 {permission_label}을(를) 할 수 없습니다.")
@@ -221,11 +274,6 @@ def sidebar() -> None:
 
 def hour() -> int:
     return st.session_state.clock.hour
-
-
-def next_case_id() -> str:
-    st.session_state.case_seq += 1
-    return f"A-{st.session_state.case_seq}"
 
 
 def esc(text) -> str:

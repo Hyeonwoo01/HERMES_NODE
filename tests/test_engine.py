@@ -1,12 +1,13 @@
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from synapse_h.audit import AuditLog
 from synapse_h.capabilities import required_capabilities
 from synapse_h.data import CONCURRENT_CASES, SCENARIOS, default_network, origins
-from synapse_h.fhir import case_bundle, validate_bundle
+from synapse_h.fhir import case_bundle, kr_core_bundle, validate_bundle
 from synapse_h.handoff import sbar
 from synapse_h.intake import RuleBasedExtractor, build_case
 from synapse_h.optimizer import Weights, allocate, allocate_greedy, rank_destinations
@@ -20,7 +21,7 @@ EX = RuleBasedExtractor()
 def _case(sid):
     s = SCEN[sid]
     r = EX.extract(s["note"])
-    assert r.can_proceed, r.abstain_message
+    assert r.can_proceed, r.to_check
     return build_case(f"T-{sid}", s["origin"], {k: f.value for k, f in r.fields.items()}, s["note"], r.red_flags)
 
 
@@ -235,6 +236,21 @@ def test_fhir_bundle_passes_structural_self_check():
     assert validate_bundle(bundle) == []
     bundle["entry"][-1]["resource"]["focus"]["reference"] = "urn:uuid:servicerequest-missing"
     assert any("unresolved reference" in i for i in validate_bundle(bundle))
+
+
+def test_onset_and_vitals_keep_their_time_however_late_they_are_sent():
+    confirmed = datetime(2026, 10, 13, 5, 32, tzinfo=timezone.utc)  # 14:32 in Korea
+    case = replace(_case("stroke"), confirmed_at=confirmed)  # onset 43 minutes before that
+    for build in (case_bundle, kr_core_bundle):
+        for later in (0, 90):
+            now = confirmed + timedelta(minutes=later)
+            bundle = build(case, now=now)
+            resources = [e["resource"] for e in bundle["entry"]]
+            assert next(r["onsetDateTime"] for r in resources if "onsetDateTime" in r) == "2026-10-13T04:49:00+00:00"
+            assert {r["effectiveDateTime"] for r in resources if "effectiveDateTime" in r} == {confirmed.isoformat()}
+            assert bundle["timestamp"] == now.isoformat()
+    assert "발병/최종정상 후 43분 (14:32 기준)" in sbar(case, "A", now=confirmed)
+    assert "발병/최종정상 후 133분 (16:02 기준)" in sbar(case, "A", now=confirmed + timedelta(minutes=90))
 
 
 def test_sbar_uses_only_confirmed_fields():

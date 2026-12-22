@@ -63,13 +63,13 @@ class CaseTrace:
 class AuditLog:
     events: list[dict] = field(default_factory=list)
     environment: str = ENVIRONMENT
-    store: Any = None  # optional durable store with append(entry) -> entry and load()
+    store: Any = None  # optional durable store with append(entry, pick_id) -> entry and load()
 
     @classmethod
     def from_store(cls, store, environment: str = ENVIRONMENT) -> "AuditLog":
         return cls(events=store.load(), environment=environment, store=store)
 
-    def _add(self, case_id: str, event: str, at: float | None = None, **data) -> dict:
+    def _add(self, case_id: str, event: str, at: float | None = None, pick_id=None, **data) -> dict:
         t = time.time() if at is None else at
         entry = {
             "seq": len(self.events) + 1,
@@ -82,7 +82,9 @@ class AuditLog:
             **data,
         }
         if self.store is not None:
-            entry = self.store.append(entry)
+            entry = self.store.append(entry, pick_id)
+        elif pick_id is not None:
+            entry["case_id"] = pick_id(self.case_ids())
         self.events.append(entry)
         return entry
 
@@ -96,6 +98,17 @@ class AuditLog:
         ``meta`` carries optional study tags (participant code, scenario) for usability sessions.
         """
         return self._add(case_id, "case_opened", at=at, mode=mode, user=user, **meta)
+
+    def open_case(self, prefix: str, after: int, mode: str, user: str = "", at: float | None = None, **meta) -> str:
+        """Open a case under the next free number ("A-1061") and return its id.
+
+        With a store, the number is picked from every session's cases while the store is locked, so a new
+        patient never continues another patient's record."""
+        def pick(used: list[str]) -> str:
+            numbers = [c.removeprefix(prefix) for c in used if c.startswith(prefix)]
+            return f"{prefix}{max([after, *(int(n) for n in numbers if n.isdecimal())]) + 1}"
+
+        return self._add("", "case_opened", at=at, pick_id=pick, mode=mode, user=user, **meta)["case_id"]
 
     def recommendation(self, rec: Recommendation, mode: str, at: float | None = None) -> dict:
         return self._add(

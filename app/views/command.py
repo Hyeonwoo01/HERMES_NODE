@@ -5,14 +5,13 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from common import (INK, INK2, LINK, MUTED, SIGNAL, SIGNAL_LIGHT, STATUS, esc, header, hour,
-                    plotly_layout, synthetic_only, tile)
-from synapse_h.data import REGION_NAME
+                    plotly_layout, synthetic_only, tile, use_network)
+from synapse_h.data import REGION_NAME, default_network, origins
 from synapse_h.models import CAPABILITY_LABELS
 from synapse_h.optimizer import allocate
 from synapse_h.readiness import STALE_THRESHOLD_MIN, UNVERIFIABLE_MIN, predict_readiness
 
 ss = st.session_state
-ss.setdefault("transfers", [])
 
 header("Regional Command · 지역 상황실", f"{REGION_NAME.split(' (')[0]} · {ss.clock:%H:%M}")
 synthetic_only("지역 상황실")
@@ -111,9 +110,7 @@ if c2.button("🔄 모든 피드 갱신", width="stretch"):
         h.feed_age_min = 1
     st.rerun()
 if c3.button("↺ 네트워크 초기화", width="stretch"):
-    from synapse_h.data import default_network
-    ss.network = default_network()
-    ss.transfers = []
+    use_network(default_network(), origins(), "synthetic")
     st.rerun()
 
 st.markdown("#### 병원 운영 상태 (역할 제한 · 공개 순위표 아님)")

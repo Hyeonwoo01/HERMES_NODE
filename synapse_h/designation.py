@@ -17,7 +17,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from .capabilities import PATHWAYS, required_capabilities
-from .models import CAPABILITY_LABELS, CaseRecord, Hospital, Recommendation
+from .models import CAPABILITY_LABELS, KST, CaseRecord, Hospital, Recommendation
 
 DESIGNATION_RULES = {
     "after_refusals": 3,  # refusals for this case before a request is advised
@@ -30,6 +30,8 @@ def designation_due(rec: Recommendation, refusals: int, elapsed_min: float | Non
     """Why a designation request is advised now ('' when it is not)."""
     if rec.case.ktas > 2 and rec.options:
         return ""  # the law covers severe emergency patients; lower acuity keeps the normal search
+    if not rec.options and refusals:
+        return f"적합 병원 {refusals}곳이 {'모두 ' if refusals > 1 else ''}수용을 거절해 지역에 남은 후보가 없음"
     if not rec.options:
         return "필수 역량과 병상을 갖춘 병원이 지역 네트워크에 없음"
     if refusals >= DESIGNATION_RULES["after_refusals"]:
@@ -57,8 +59,8 @@ def designation_request(rec: Recommendation, origin_name: str, contacts: list[di
         "origin": origin_name,
         "patient": {
             "age": case.age, "sex": case.sex, "pathway": PATHWAYS[case.pathway].label, "pre_ktas": case.ktas,
-            "onset_min": case.onset_min, "sbp": case.sbp, "dbp": case.dbp, "hr": case.hr, "spo2": case.spo2,
-            "gcs": case.gcs, "red_flags": list(case.red_flags),
+            "onset_min": round(case.minutes_since_onset(now), 1), "sbp": case.sbp, "dbp": case.dbp, "hr": case.hr,
+            "spo2": case.spo2, "gcs": case.gcs, "red_flags": list(case.red_flags),
         },
         "required_capabilities": [CAPABILITY_LABELS[c] for c in caps],
         "refusals": [
@@ -82,8 +84,9 @@ def format_request(req: dict) -> str:
     p = req["patient"]
     sex = {"male": "남", "female": "여"}.get(p["sex"], p["sex"])
     bp = f"{p['sbp']}/{p['dbp']}" if p["dbp"] else f"{p['sbp']}"
+    written = datetime.fromisoformat(req["created_at"]).astimezone(KST)
     lines = [
-        f"[이송병원 지정 요청] {req['to']}",
+        f"[이송병원 지정 요청] {req['to']} · {written:%H:%M} 작성",
         f"케이스 {req['case_id']} · 의뢰 {req['origin']} · 요청 사유: {req['reason']}",
         f"환자: {p['age']}세 {sex} · {p['pathway']} · Pre-KTAS {p['pre_ktas']} · 발병 {p['onset_min']:.0f}분 전",
         f"활력: BP {bp} · HR {p['hr']} · SpO2 {p['spo2']}%" + (f" · GCS {p['gcs']}" if p["gcs"] else "")
@@ -101,6 +104,7 @@ def format_request(req: dict) -> str:
             lines.append(f"  {c['rank']}. {c['hospital']} ({c['tier']}) · 도로 {c['travel_min']:.0f}분 · "
                          f"수용 점수 {c['accept_score']:.0%}{warn}")
     else:
-        lines.append("엔진 후보: 지역 내 적합 병원 없음 — 지역 밖 병원·항공 이송 검토 필요")
+        why = "적합 병원이 모두 거절함" if req["refusals"] else "지역 내 적합 병원 없음"
+        lines.append(f"엔진 후보: {why} — 지역 밖 병원·항공 이송 검토 필요")
     lines.append(req["note"])
     return "\n".join(lines)
