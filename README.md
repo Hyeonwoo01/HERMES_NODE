@@ -28,10 +28,10 @@ can load the live national emergency-department feed, and is not for clinical us
   confirmation delay, refusal risk, load and data uncertainty. Shows the top 3 with reasons, and escalates to medical
   control when no hospital fits or a high-acuity patient would travel too far. Pathways include high-risk obstetric
   emergencies (delivery, obstetric surgery and NICU required); long road transfers prompt a helicopter check.
-- **Control-room designation:** under the Emergency Medical Service Act amendment passed by the Cabinet on 13 October 2026,
-  the national and 119 control rooms can designate the receiving hospital when none is found quickly. After repeated
-  refusals, too much time, or no capable hospital, the app builds the request: patient summary, required capabilities,
-  every refusal and the ranked candidates with reasons.
+- **Control-room designation:** an amendment to the Emergency Medical Service Act, promulgated on 20 October 2026, lets the
+  national and 119 control rooms designate the receiving hospital when none is found quickly. It takes effect on
+  21 April 2027. After repeated refusals, too much time, or no capable hospital, the app builds the request: patient
+  summary, required capabilities, every refusal and the ranked candidates with reasons.
 - **Multi-patient allocation:** bed slots with a crowding penalty, solved with the Hungarian algorithm.
 - **Records and standards:** contact outcomes, SBAR handoff, an audit log that separates measured from assumed times, and
   FHIR R5 and KR Core 1.0.2 (R4) bundles that pass the official HL7 validator in CI.
@@ -76,6 +76,8 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 ([한국경제](https://www.hankyung.com/article/2026100897157), [헤럴드경제](https://biz.heraldcorp.com/article/10896545)).
 같은 달 13일에는 적정 병원이 신속히 정해지지 않으면 중앙응급의료상황실과 119구급상황관리센터가 이송·수용 병원을
 지정할 수 있게 하는 응급의료법 개정안이 국무회의를 통과했습니다 ([중앙일보](https://www.joongang.co.kr/article/25469358)).
+개정법은 10월 20일에 공포됐고 2027년 4월 21일부터 시행됩니다
+([국가법령정보센터](https://www.law.go.kr/lsInfoP.do?lsiSeq=291315), [의학신문](https://www.bosa.co.kr/news/articleView.html?idxno=3018764)).
 이 앱은 그 흐름에 맞춰 산과 응급 경로, 원거리·항공 이송 안내, 상황실 지정 요청 자료를 갖췄습니다.
 
 ## 2. 현재 상태 — 구현 · 시뮬레이션 · 미구현
@@ -96,7 +98,7 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 | ✅ 구현 | **로그인·역할 분리** (조회 전용 / 전원 담당 / 감독자, PBKDF2 해시, 반복 실패 잠금) | 계정을 Secrets에 넣을 때만 켜짐. 없으면 공개 데모 |
 | ✅ 구현 | **추가 전용 감사 로그** (SQLite, 수정·삭제 차단, 해시 체인 무결성 검사) | `AUDIT_DB_PATH` 설정 시. Streamlit Cloud 디스크는 재시작 시 초기화 |
 | ✅ 구현 | 감사 지표 (첫 통화 수용률 / 모델 1순위 수용률 분리, 실측 시간 / 가정 시간 분리) | |
-| ✅ 구현 | **FHIR R5 번들 + KR Core 1.0.2(R4) 번들**, HL7 공식 validator로 CI에서 검증 (예시 14건 오류 0) | 용어 서버 검증(-tx)은 제외. 기관 식별자(HIRA)·KCD-8 진단 코드가 필요한 자원은 프로파일을 주장하지 않음 |
+| ✅ 구현 | **FHIR R5 번들 + KR Core 1.0.2(R4) 번들**, HL7 공식 validator로 CI에서 검증 (예시 14건 오류 0) | 용어 서버 검증(-tx)은 제외. 2025년 8월에 나온 KR Core 2.0.0으로는 아직 옮기지 않음. 기관 식별자(HIRA)·KCD-8 진단 코드가 필요한 자원은 프로파일을 주장하지 않음 |
 | ✅ 구현 | 보정 점검·재학습 파이프라인 (Brier, 보정 기울기·절편, ECE, 시간순 분할, 경로별) | 실제 데이터가 없어 합성 기록으로 작동만 확인 |
 | ✅ 구현 | 사용성 비교 연구 도구 (참여자 코드 기록, 기존 방식 관찰지와 비교 요약) | 연구 자체는 미실시 |
 | 🧪 시뮬레이션 | 병원 네트워크(8곳), 이동 시간, 피드 지연 | 가상 지역 (공공 데이터 연동 시 실제 병원 목록) |
@@ -276,7 +278,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 
 - 설정 없는 모바일 앱을 만들면서 빠졌던 **의료진 확인 단계를 안전 원칙에 따라 되살림** — 추출 결과가 확인 없이 추천으로 가는 경로를 없앰
 - 외부 검토를 받아 **지표 정의를 바로잡음** — 첫 통화 수용률과 모델 1순위 수용률을 분리하고, 실측 시간과 가정 시간을 분리
-- **시뮬레이션의 정보 누수를 고침** — 예측기가 실제로는 알 수 없는 값을 보던 문제를 고치자 성능이 +6.3%p에서 +5.5%p로 낮아졌지만, 재현 가능한 수치를 택함
+- **시뮬레이션의 정보 누수를 고침** — 예측기가 실제로는 알 수 없는 값을 보던 문제를 고치자 성능이 +6.2%p에서 +5.5%p로 낮아졌지만, 재현 가능한 수치를 택함
 - 실제 데이터 없이 **"확률"이라고 부르지 않기로 함** — 화면·로그·문서 모두 "수용 점수(미검증)"로 통일
 - 고위험 환자의 원거리 배정을 **경고가 아니라 의료지도 확인으로 넘기도록** 안전 규칙을 강화
 - **LLM 결과를 그대로 믿지 않도록 함** — 근거 원문이 메모에 있어야 하고, 규칙 기반과 다르면 사람이 고르며, 실패하면 규칙 기반으로 돌아감

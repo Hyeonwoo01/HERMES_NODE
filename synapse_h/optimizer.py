@@ -179,8 +179,7 @@ def rank_destinations(case: CaseRecord, network: list[Hospital], origin: Origin,
         why_none = (f"'{label}' 경로의 조건을 갖춘 병원이 모두 수용을 거절했습니다. " if refused else
                     f"'{label}' 경로의 필수 역량과 가용 병상을 갖춘 병원이 지역 네트워크에 없습니다. ")
         esc_reason = (why_none + "의료지도(Medical Control)로 즉시 에스컬레이션하고, "
-                      "중앙응급의료상황실·119구급상황관리센터에 이송병원 지정을 요청하세요. 지역 밖 병원과 "
-                      "항공 이송도 함께 검토하세요.")
+                      "상황실의 이송병원 지정(2027년 4월 21일 시행)과 지역 밖 병원, 항공 이송도 함께 검토하세요.")
     else:
         why = _why_top(options)
         nearest = min(c.travel_min for c in candidates)

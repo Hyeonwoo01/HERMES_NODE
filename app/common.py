@@ -165,7 +165,7 @@ def designation_panel(audit: AuditLog, rec, origin_name: str, hospitals: dict, r
     if not reason:
         return
     st.markdown(f'<div class="sh-esc"><span class="sh-eyebrow">상황실 지정 요청 권고</span>{esc(reason)}. '
-                "개정 응급의료법에 따라 중앙응급의료상황실·119구급상황관리센터에 이송병원 지정을 요청할 수 있습니다. "
+                "개정 응급의료법에 따라 2027년 4월 21일부터 중앙응급의료상황실·119구급상황관리센터가 이송병원을 지정할 수 있습니다. "
                 "요청 자료에는 환자 요약, 필요 역량, 거절 이력, 엔진 후보와 근거가 들어갑니다.</div>",
                 unsafe_allow_html=True)
     st.write("")
