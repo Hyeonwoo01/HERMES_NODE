@@ -1,0 +1,10 @@
+erDiagram
+    audit_events {
+        INTEGER seq PK "1부터 1씩 증가"
+        REAL t "기록 시각 (유닉스 초)"
+        TEXT case_id "환자 번호. 로그인처럼 환자와 무관하면 -"
+        TEXT event "이벤트 종류"
+        TEXT payload "이벤트 전체 (JSON)"
+        TEXT prev_hash "앞 행의 hash. 첫 행은 0이 64개"
+        TEXT hash "SHA-256(prev_hash + payload)"
+    }

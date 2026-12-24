@@ -1,0 +1,46 @@
+erDiagram
+    case_opened ||--o{ recommendation : "추천이 바뀔 때마다"
+    recommendation ||--o{ options : "최대 3곳"
+    recommendation ||--o{ select_override_escalation : "보고 결정"
+    recommendation ||--o{ designation_request : "요청 자료를 만들 때"
+    select_override_escalation ||--o| contact_outcome : "통화 결과"
+
+    case_opened {
+        text mode "추천 방식"
+        text user "확인한 사람"
+        text study_participant "평가 때만"
+        text study_scenario "평가 때만"
+    }
+    recommendation {
+        text mode
+        text pathway "의심 질환"
+        int ktas "중증도"
+        bool escalate "의료지도 확인 필요"
+        list safety_flags "켜진 안전 규칙"
+        float latency_ms "계산 시간"
+    }
+    options {
+        int rank
+        text hospital FK
+        float cost "비용 점수"
+        float accept_score "수용 점수 (미검증)"
+        text confidence "high, moderate, low"
+    }
+    select_override_escalation {
+        text hospital FK "의료지도면 없음"
+        int recommended_rank "추천 순위"
+        text override_reason "고른 이유"
+        text mode
+        text user
+    }
+    contact_outcome {
+        text hospital FK
+        bool accepted "받기로 했는지"
+        text reason "거절 이유"
+        int recommended_rank
+    }
+    designation_request {
+        text reason "요청 사유"
+        list candidates "후보 병원 번호"
+        text user
+    }

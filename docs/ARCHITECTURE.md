@@ -3,35 +3,7 @@
 현재 저장소는 **1단계(합성 데이터 프로토타입)** 에 2단계 도구(공공 데이터, 계정, 영구 감사, 표준 검증)를 더한 상태입니다.
 선택 기능은 배포 Secrets에 키·계정을 넣을 때만 켜집니다. 점선 박스는 아직 없는 부분입니다.
 
-```mermaid
-flowchart LR
-    subgraph NOW["구현됨"]
-        N[의뢰 메모 / 직접 입력] --> X[규칙 기반 추출<br/>intake.py · note_context.py]
-        N -. 선택: 토글 .-> LX[LLM 추출<br/>llm_intake.py]
-        LX --> V[원문 근거·숫자 확인<br/>+ 규칙 기반 교차 확인]
-        X --> C{의료진 확인}
-        V --> C
-        C --> R[하드 제약 + 비용 순위<br/>optimizer.py]
-        S[(가상 병원 8곳<br/>data.py)] --> Q[수용 점수<br/>합성 계수 readiness.py]
-        P[(공공 응급의료 API<br/>public_feed.py)] -. 선택 .-> Q
-        Q --> R
-        R --> U[Top 3 + 근거 + 에스컬레이션]
-        U --> H{사람이 선택·통화}
-        A[로그인·역할<br/>auth.py] --> H
-        H -. 탐색이 막히면 .-> G[상황실 지정 요청 자료<br/>designation.py]
-        H --> L[(감사 로그<br/>audit.py → audit_store.py<br/>추가 전용·해시 체인)]
-        H --> B[SBAR / FHIR R5 / KR Core R4<br/>CI에서 HL7 validator]
-    end
-    subgraph NEXT["미구현"]
-        HD[파트너 병원 전원 이력<br/>법적 근거·계약 하]:::todo
-        M[실데이터로 보정한 모델<br/>calibration.py로 평가]:::todo
-        EMR[EMR·전원 시스템 연동]:::todo
-    end
-    HD -.-> M
-    M -.-> Q
-    B -.-> EMR
-    classDef todo stroke-dasharray: 5 5,fill:#f6f3f0
-```
+<img src="images/diagrams/architecture.png" width="900" alt="메모 추출과 의료진 확인, 병원 순위, 사람의 선택, 감사 로그로 이어지는 구현된 부분과 아직 없는 부분">
 
 ## 단계별 경계
 

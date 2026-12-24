@@ -1,0 +1,16 @@
+erDiagram
+    users }o--|| roles : "역할 하나"
+    roles ||--|{ permissions : "할 수 있는 일"
+    users {
+        text username PK "로그인 아이디"
+        text name "화면에 보이는 이름"
+        text role FK
+        text password_hash "PBKDF2-SHA256, 60만 번"
+    }
+    roles {
+        text role PK "viewer, coordinator, supervisor"
+        text label "조회 전용, 전원 담당, 감독자"
+    }
+    permissions {
+        text permission PK "confirm_case 등 8개"
+    }

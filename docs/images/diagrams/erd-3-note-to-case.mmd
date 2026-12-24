@@ -1,0 +1,57 @@
+erDiagram
+    IntakeResult ||--|{ ExtractedField : "항목 11개"
+    IntakeResult |o--o| CaseRecord : "의료진이 확인하면"
+    Origin ||--o{ CaseRecord : "보내는 병원"
+    Pathway ||--o{ CaseRecord : "의심 질환"
+    Pathway }o--|{ Capability : "꼭 필요한 역량"
+
+    IntakeResult {
+        str note "의뢰 메모 원문"
+        list red_flags "위험 신호"
+        list notes "부정, 과거력처럼 확인할 문맥"
+        str source "읽은 방식 (규칙, LLM)"
+    }
+    ExtractedField {
+        str name PK "항목 이름"
+        any value "제안 값. 모르면 비움"
+        str status "extracted, missing, invalid"
+        float confidence "0에서 1"
+        str evidence "근거 원문"
+        tuple span "원문에서의 위치"
+        str message "비워 둔 이유"
+    }
+    CaseRecord {
+        str case_id PK
+        str origin_id FK
+        str pathway FK
+        int age
+        str sex "male, female"
+        int ktas "1에서 5"
+        float onset_min "확인할 때 발병 후 지난 분"
+        int sbp "수축기 혈압"
+        int hr "맥박"
+        int spo2 "산소포화도"
+        int dbp "이완기 혈압 (선택)"
+        int rr "호흡수 (선택)"
+        int gcs "의식 (선택)"
+        list red_flags
+        str note
+        str confirmed_by "확인한 사람"
+        datetime confirmed_at "확인한 시각"
+    }
+    Origin {
+        str id PK
+        str name
+        float x "km 좌표"
+        float y
+    }
+    Pathway {
+        str key PK "stroke 등 7개"
+        str label
+        set required "필요한 역량"
+        tuple keywords "메모에서 찾는 표현"
+    }
+    Capability {
+        str key PK "CTA, NICU 등 16개"
+        str label
+    }

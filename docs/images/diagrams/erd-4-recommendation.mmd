@@ -1,0 +1,57 @@
+erDiagram
+    Recommendation ||--o{ RankedOption : "상위 3곳"
+    Recommendation ||--o{ Excluded : ""
+    Hospital ||--o{ RankedOption : ""
+    Hospital ||--o{ Excluded : ""
+    RankedOption ||--|| Readiness : "수용 점수"
+
+    Hospital {
+        str id PK "H1에서 H8, 또는 hpid"
+        str name
+        str tier "기관 등급"
+        float x "km 좌표"
+        float y
+        set capabilities "있는 역량"
+        set unverified "보고하지 않은 역량"
+        int beds_available "가용 병상"
+        float hist_accept_rate "과거 수용률"
+        float load "부하, 0에서 1"
+        float confirm_delay_min "전원 데스크 응답 (분)"
+        float feed_age_min "갱신 뒤 지난 분"
+        str updated_at "제공 기관의 갱신 시각"
+        str source "값의 출처"
+        tuple assumed "가정값 목록"
+        dict notes "질환별 근거 문구"
+    }
+    Recommendation {
+        CaseRecord case FK
+        bool escalate
+        str escalation_reason
+        str why_top "1순위인 이유"
+        list safety_flags
+        str model_version
+        float latency_ms
+    }
+    RankedOption {
+        int rank PK
+        Hospital hospital FK
+        float travel_min "이동 시간"
+        dict terms "항목별 비용 5개"
+        float cost "비용 합"
+        float expected_time_min "승인과 이송 예상"
+        str reason
+        list warnings
+    }
+    Readiness {
+        float accept_prob "수용 점수 (미검증)"
+        float low
+        float high
+        float uncertainty
+        str confidence "high, moderate, low"
+        bool stale "15분 넘게 지남"
+        float freshness_weight
+    }
+    Excluded {
+        Hospital hospital FK "제외한 병원"
+        str reason "제외한 이유"
+    }

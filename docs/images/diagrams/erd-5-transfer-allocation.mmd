@@ -1,0 +1,22 @@
+erDiagram
+    CaseRecord ||--o{ Recommendation : "거절될 때마다 다시 계산"
+    CaseRecord ||--o| Transfer : "전원 결과"
+    CaseRecord ||--o{ Assignment : "여러 환자 배정"
+    Hospital |o--o{ Transfer : ""
+    Hospital |o--o{ Assignment : ""
+
+    Transfer {
+        str case_id PK
+        str origin FK
+        str hospital FK "의료지도면 없음"
+        str status "수용, 에스컬레이션"
+    }
+    Assignment {
+        CaseRecord case FK
+        Hospital hospital FK "의료지도면 없음"
+        float cost
+        float weighted_cost "중증도를 곱한 비용"
+        int individual_rank "혼자일 때 순위"
+        float travel_min
+        float accept_prob
+    }

@@ -1,0 +1,36 @@
+erDiagram
+    snapshot ||--|{ hospitals : "응급의료기관"
+    snapshot ||--|{ origins : "출발지 3곳"
+    snapshot ||--o{ messages : "병원이 올린 안내"
+    hospitals ||--o{ messages : "hpid"
+
+    snapshot {
+        text t PK "받은 시각 (ISO 8601)"
+        list notes "불러오며 남긴 메모"
+    }
+    hospitals {
+        text id PK "기관 코드 hpid"
+        text name
+        text tier
+        float x
+        float y
+        list capabilities
+        list unverified
+        int beds
+        float load
+        float feed_age_min
+        text region "시도"
+    }
+    origins {
+        text id PK "ANSEONG, SEOUL, CHEONGJU"
+        text name
+        float x
+        float y
+    }
+    messages {
+        text hpid FK
+        text symTypCod "안내 종류 코드"
+        text symBlkSttDtm "시작 시각"
+        text symBlkEndDtm "끝 시각"
+        text sym_etc "그 밖의 sym 항목"
+    }
