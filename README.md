@@ -12,8 +12,8 @@
 - **Live demo:** [웹 앱](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
 - **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1dUAv_G42SmIornxu_kFAFIBWQmufqIU1/edit)
 - **English:** [summary below](#english-summary)
-- **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) ·
-  [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험 계획](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정 내역](docs/PROPOSAL_REVISIONS.md)
+- **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [화면 명세서](docs/SCREEN_SPEC.md) · [기술 명세서](docs/TECH_SPEC.md) · [데이터 구조 (ERD)](docs/ERD.md) ·
+  [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) · [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정 내역](docs/PROPOSAL_REVISIONS.md)
 
 ## English summary
 
@@ -65,7 +65,7 @@ what hospitals report, not actual acceptance; it rests on 8 days of data, and th
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
 **Roles:** Hyeonwoo An defined the problem, wrote the business plan and requirements, and made the design and validation
-decisions. The code was implemented with an AI coding tool (Claude Code); 327 automated tests and CI check the engine and
+decisions. The code was implemented with an AI coding tool (Claude Code); 364 automated tests and CI check the engine and
 the main screen flows.
 Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 
@@ -115,7 +115,7 @@ Stack: Python, Streamlit, pandas, NumPy/SciPy, Plotly.
 | ✅ 구현 | 연락 결과 기록, 거절 시 재추천, 전원 의뢰 요약(SBAR) 생성 | 실제 전화·병원 시스템 연결 없음 |
 | ✅ 구현 | **공공 응급의료 API 연동** (국립중앙의료원: 응급실 가용 병상, CT·MRI, 중증질환 수용 정보, 좌표) | 서비스 키 필요. 없으면 같은 형식의 합성 샘플로 미리보기. 외상센터는 외상센터 목록 조회로 반영. 수용률·응답 시간은 공공데이터에 없어 가정값으로 표시. **실제 키로 5개 시도 174곳 점검 완료** (아래 §5) |
 | ✅ 구현 | **로그인·역할 분리** (조회 전용 / 전원 담당 / 감독자, PBKDF2 해시, 반복 실패 잠금) | 계정을 Secrets에 넣을 때만 켜짐. 없으면 공개 데모 |
-| ✅ 구현 | **추가 전용 감사 로그** (SQLite, 수정·삭제 차단, 해시 체인 무결성 검사) | `AUDIT_DB_PATH` 설정 시. Streamlit Cloud 디스크는 재시작 시 초기화 |
+| ✅ 구현 | **추가 전용 감사 로그** (SQLite, 수정·삭제·덮어쓰기 차단, 해시 체인 무결성 검사) | `AUDIT_DB_PATH` 설정 시. Streamlit Cloud 디스크는 재시작 시 초기화 |
 | ✅ 구현 | 감사 지표 (첫 통화 수용률 / 모델 1순위 수용률 분리, 실측 시간 / 가정 시간 분리) | |
 | ✅ 구현 | **FHIR R5 번들 + KR Core 1.0.2(R4) 번들**, HL7 공식 validator로 CI에서 검증 (예시 14건 오류 0) | 용어 서버 검증(-tx)은 제외. 2025년 8월에 나온 KR Core 2.0.0으로는 아직 옮기지 않음. 기관 식별자(HIRA)·KCD-8 진단 코드가 필요한 자원은 프로파일을 주장하지 않음 |
 | ✅ 구현 | 보정 점검·재학습 파이프라인 (Brier, 보정 기울기·절편, ECE, 시간순 분할, 경로별) | 실제 데이터가 없어 합성 기록으로 작동만 확인 |
@@ -170,13 +170,14 @@ pytest --cov=synapse_h          # 엔진·화면 테스트 + 커버리지
 python -m pyflakes synapse_h app tests scripts application_mobile.py
 ```
 
-GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 327개(엔진 커버리지 90% 미만이면 실패), 트윈 재현,
+GitHub Actions가 push·PR마다 Python 3.12/3.13에서 린트, 테스트 364개(엔진 커버리지 90% 미만이면 실패), 트윈 재현,
 추출기 비교, 보정 파이프라인을 실행하고, 별도 작업에서 HL7 공식 FHIR validator로 R5 번들과 KR Core 1.0.2(R4) 번들을 검증합니다.
 테스트가 다루는 실패 상황: 필수 항목 누락, 범위 밖 값, 부정·과거력·경로 충돌, 피드 지연·확인 불가 피드, 받을 병원 없음,
 모든 후보 거절 후 재추천, 병상 용량 초과 방지, 고위험 환자 가드레일, FHIR 참조 오류, 지표 계산(미해결 케이스 포함),
 LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 오류, 식별정보가 든 메모, 공공데이터의 '정보미제공'·인증 오류,
 권한 없는 기능 사용, 반복 로그인 실패, 감사 로그 수정·삭제 시도와 파일 변조, NICU 없는 병원의 산과 환자 수용,
-연속 거절 뒤 지정 요청, 부정된 위험 신호, 범위·여러 값·보호자 나이가 적힌 메모, 오래 열어 둔 병원 목록, 케이스 번호 중복.
+연속 거절 뒤 지정 요청, 부정된 위험 신호, 범위·여러 값·보호자 나이가 적힌 메모, 오래 열어 둔 병원 목록, 케이스 번호 중복,
+너무 긴 메모, 로그아웃 뒤에 남는 환자 정보, 계정 설정 파일의 오타.
 웹·모바일 화면은 메모 입력, 확인, 추천, 통화 결과 기록까지의 흐름과 역할별 권한을 자동으로 눌러 봅니다.
 
 **추출기 비교** (`python scripts/compare_extractors.py`, 합성 메모 40건 × 필수 8개 필드):
@@ -260,7 +261,7 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 
 | 기능 | 넣을 값 |
 |---|---|
-| LLM 추출기 | `ANTHROPIC_API_KEY` (또는 `LLM_PROVIDER="openai"` + `OPENAI_API_KEY`, `OPENAI_MODEL`) |
+| LLM 추출기 | `ANTHROPIC_API_KEY` (또는 `LLM_PROVIDER="openai"` + `OPENAI_API_KEY`, `OPENAI_MODEL`). 하루에 읽는 메모 수는 `LLM_DAILY_LIMIT` (기본 50) |
 | 공공 응급의료 데이터 | `DATA_GO_KR_SERVICE_KEY` (data.go.kr 활용 신청 후 Decoding 키) |
 | 로그인·역할 | `[auth.users.<아이디>]` 아래 `name`, `role`, `password_hash` (`python scripts/make_password_hash.py`로 생성) |
 | 영구 감사 로그 | `AUDIT_DB_PATH` (SQLite 파일 경로) |
@@ -297,17 +298,18 @@ Streamlit Community Cloud 배포: share.streamlit.io → Create app → 저장�
 | `synapse_h/calibration.py`, `synapse_h/usability.py` | 수용 점수 보정 점검·재학습, 사용성 연구 요약 |
 | `synapse_h/twin.py` | 디지털 트윈, 민감도 분석, 반복 실험 신뢰구간 |
 | `synapse_h/finance.py` | 사업계획 매출 역산, 월별 현금 연결표 |
-| `app/` | 웹 앱. `views/transfer.py`가 환자 전원 화면, `views/check.py`가 점검 홈이고 나머지 `views/`는 점검 화면에서 여는 자세한 화면 8개. `layout.py`는 메뉴와 공통 모양 |
+| `app/` | 웹 앱. `views/transfer.py`가 환자 전원 화면, `views/check.py`가 점검 홈이고 나머지 `views/`는 점검 화면에서 여는 자세한 화면 8개. `layout.py`는 메뉴와 공통 모양, `guard.py`는 입력 제한과 로그아웃 |
 | `application_mobile.py` | 모바일·태블릿 앱 |
 | `scripts/` | 트윈 재현과 민감도 계산, 추출기 비교, 보정 점검, 사용성 분석, 실데이터 점검, FHIR 예시 내보내기, 비밀번호 해시 생성 |
 | `tests/` | 엔진 테스트와 웹·모바일 화면 테스트(`test_app.py`) |
+| `docs/`, `results/` | 문서, 시뮬레이션과 실제 데이터 실험의 결과 |
 
 ## 8. 역할 분담과 주요 판단
 
 개인 프로젝트입니다.
 
 - **직접 한 일:** 문제 정의, 사업계획서, 요구사항, 설계 결정, 검증 기준 설정, 결과 검토
-- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 핵심 동작과 주요 화면 흐름은 자동 테스트 327개와 CI로 확인합니다.
+- **AI 코딩 도구(Claude Code)에 맡긴 일:** 코드 구현. 핵심 동작과 주요 화면 흐름은 자동 테스트 364개와 CI로 확인합니다.
 
 **제가 내린 주요 판단**
 

@@ -2,23 +2,25 @@
 
 Service: 국립중앙의료원_전국 응급의료기관 정보 조회 서비스
 (https://www.data.go.kr/data/15000563/openapi.do, base URL
-``https://apis.data.go.kr/B552657/ErmctInfoInqireService``). Three operations are used:
+``https://apis.data.go.kr/B552657/ErmctInfoInqireService``). Five operations are used:
 
 * ``getEgytListInfoInqire`` — facility list with coordinates (Q0 = 시도, Q1 = 시군구)
 * ``getEmrrmRltmUsefulSckbdInfoInqire`` — real-time available beds and equipment
   (STAGE1 = 시도, STAGE2 = 시군구)
 * ``getSrsillDissAceptncPosblInfoInqire`` — severe-disease acceptance flags
   (MKioskTy1..28; the 27-group table of the V13 guide)
+* ``getStrmListInfoInqire`` — trauma-centre list
+* ``getEmrrmSrsillDissMsgInqire`` — messages posted by hospitals (used by the proxy study only)
 
 Field meanings follow the provider's guide (V13) as cross-checked in two
 independent open-source clients; confirm against the latest guide before
 operational use.
 
 What the public data does NOT contain is labelled as an assumption on every
-hospital it produces: historical acceptance rate, transfer-desk response time
-and trauma-centre designation. Travel time is estimated from straight-line
-distance. Unknown capability flags ("정보미제공", empty) are treated as not
-available, so a hospital is never made eligible by missing data.
+hospital it produces: historical acceptance rate and transfer-desk response
+time. Travel time is estimated from straight-line distance. Unknown capability
+flags ("정보미제공", empty) are treated as not available. An unreported bed count
+keeps the hospital as a candidate to confirm by phone, ranked lower.
 """
 
 from __future__ import annotations
@@ -83,7 +85,6 @@ CAPABILITY_SOURCES: dict[str, tuple[str, str, str]] = {
     "OR": ("hvoc", "count", "수술실 가용"),
     "pediatric_ED": ("hv28", "count", "응급실 소아 병상 가용"),
 }
-# Capabilities with no field in this API; only a regional override list can grant them.
 # Capabilities granted from a list rather than a per-hospital field: trauma centres come from the
 # trauma-centre list operation; PICU is not in this service and needs a regional designation list.
 NOT_IN_API = {"PICU": "소아 중환자실"}
