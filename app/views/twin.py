@@ -41,7 +41,7 @@ with st.expander("🔧 시나리오 파라미터", expanded=False):
                      failed_contact_min=failed, retry_penalty_min=retry)
 
 
-@st.cache_data(show_spinner="시뮬레이션 실행 중…")
+@st.cache_data(show_spinner="시뮬레이션 실행 중…", max_entries=10)  # up to 6 MB each, shared by every visitor
 def run(p: TwinParams):
     r = simulate(p)
     return r.summary, r.episodes
@@ -66,7 +66,7 @@ st.dataframe(table[["지표", "Nearest appropriate", "Synapse-H", "Paired change
 
 
 
-@st.cache_data(show_spinner="여러 seed로 반복 실행 중…")
+@st.cache_data(show_spinner="여러 seed로 반복 실행 중…", max_entries=100)
 def run_reps(p: TwinParams, n_reps: int):
     return replicate_summary(replicate(p, n_reps))
 
@@ -127,7 +127,7 @@ st.markdown("#### 민감도 분석 (부록 A.2)")
 var = st.selectbox("변수", list(SENSITIVITY_VARIABLES), format_func=lambda k: SENSITIVITY_VARIABLES[k][0])
 
 
-@st.cache_data(show_spinner="민감도 분석 중…")
+@st.cache_data(show_spinner="민감도 분석 중…", max_entries=100)
 def sweep(v: str, base: TwinParams):
     return sensitivity(v, base)
 

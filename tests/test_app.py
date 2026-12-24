@@ -7,13 +7,15 @@ from pathlib import Path
 
 import pytest
 import streamlit as st
+from streamlit import config
 from streamlit.testing.v1 import AppTest
 
+import common
 from layout import MENU
 from synapse_h.auth import hash_password
 from synapse_h.data import SCENARIOS
 from synapse_h.fhir import case_bundle
-from synapse_h.intake import FIELD_LABELS
+from synapse_h.intake import FIELD_LABELS, RuleBasedExtractor
 from synapse_h.models import KST
 from synapse_h.optimizer import Weights, rank_destinations
 
@@ -124,6 +126,7 @@ def test_every_page_opens(view):
     at = open_page(start(WEB), view)
     if view in CHECK_PAGES and view != "check.py":  # the check home is titled with its answer
         assert title(at) == CHECK_PAGES[view]
+    assert 'href="./' not in text(at)  # a plain link reloads the app and drops the patient in progress
 
 
 def test_every_page_but_the_nurses_is_in_the_check_menu():
@@ -318,6 +321,9 @@ def test_check_home_says_what_works():
     for h in at.session_state["network"]:
         h.feed_age_min = 1
     assert title(press(at, "다시 점검")) == "모두 잘 작동합니다"
+    for h in at.session_state["network"]:  # most real hospitals do not report these beds: a candidate, confirmed by phone
+        h.capabilities, h.unverified = h.capabilities - {"neuro_ICU"}, frozenset({"neuro_ICU"})
+    assert title(press(at, "다시 점검")) == "모두 잘 작동합니다"
 
 
 def test_check_home_reports_what_is_broken(monkeypatch):
@@ -431,6 +437,15 @@ def test_mobile_form_without_a_note():
     assert "주의: 경련" in at.code[0].value
 
 
+def test_mobile_says_why_medical_control_is_called():
+    at = start(MOBILE)
+    at.text_area[0].set_value(NOTE)
+    press(at, "정보 추출")
+    press(at, "원문과 맞습니다")
+    press(at, "의료지도")  # by choice: there are hospitals on the list
+    assert "사유: 사용자 판단" in text(at) and at.session_state["m"]["outcome"] == "escalated"
+
+
 ACCOUNTS = {"users": {
     name: {"name": name, "role": name, "password_hash": hash_password("pw-123456", iterations=1000)}
     for name in ("viewer", "coordinator", "supervisor")}}
@@ -483,6 +498,76 @@ def test_mobile_blocks_each_step_by_role():
     at.session_state["current_user"] = viewer
     ok(at.run())
     assert "수용했어요" not in labels(at) and "거절했어요" not in labels(at)
+
+
+@pytest.mark.parametrize("app", [WEB, MOBILE])
+def test_signing_out_leaves_no_patient_for_the_next_person(app):
+    at = login(start(app, auth=ACCOUNTS), "coordinator", "pw-123456")
+    at.text_area[0].set_value(NOTE)
+    press(at, "메모 읽기" if app == WEB else "정보 추출")
+    audit = at.session_state["audit"]
+    press(at, "coordinator 로그아웃")
+    login(at, "viewer", "pw-123456")
+    assert at.text_area[0].value == "" and "안면마비" not in text(at)
+    assert at.session_state["audit"] is audit
+    assert [(e["event"], e["user"]) for e in audit.events] == [
+        ("login", "coordinator"), ("logout", "coordinator"), ("login", "viewer")]
+
+
+@pytest.mark.parametrize("app", [WEB, MOBILE])
+def test_a_settings_file_with_a_typo_stops_the_app(app, tmp_path):
+    """Read as "no accounts", it would open the app to everyone, as a supervisor."""
+    path = tmp_path / "secrets.toml"
+    path.write_text('[auth.users.nurse]\nrole = "coordinator', encoding="utf-8")  # the quote is never closed
+    usual = config.get_option("secrets.files")
+    config.set_option("secrets.files", [str(path)])
+    try:
+        at = AppTest.from_file(str(app), default_timeout=60).run()
+    finally:
+        config.set_option("secrets.files", usual)
+    assert at.exception and not at.text_area and not at.button
+
+
+@pytest.mark.parametrize("role, locked", [("viewer", True), ("coordinator", True), ("supervisor", False)])
+def test_only_a_supervisor_changes_hospital_values(role, locked):
+    at = open_page(login(start(WEB, auth=ACCOUNTS), role, "pw-123456"), "command.py")
+    assert [b.disabled for b in at.button if re.search("시간 경과|피드 갱신|네트워크 초기화", b.label)] == [locked] * 3
+    assert ("감독자만 바꿀 수" in text(at)) == locked
+    open_page(at, "allocation.py")
+    assert next(b for b in at.button if "목록 저장" in b.label).disabled == locked
+
+
+@pytest.mark.parametrize("app, view, button", [(WEB, "transfer.py", "메모 읽기"), (WEB, "orchestrator.py", "구조화 추출"),
+                                               (MOBILE, None, "정보 추출")])
+@pytest.mark.parametrize("note, why", [(NOTE * 40, "4,000자까지"),
+                                       (NOTE + " 성명: 홍길동, 900101-1234567", "주민등록번호 형식, 이름 항목")])
+def test_a_note_too_long_or_with_personal_data_is_not_read(app, view, button, note, why):
+    at = start(app)
+    if view:
+        open_page(at, view)
+    at.text_area[0].set_value(note)
+    press(at, button)
+    assert why in text(at) and at.text_area[0].value == note  # still there to be corrected
+
+
+def test_the_multi_patient_page_takes_a_limited_number():
+    at = start(WEB)
+    at.session_state["concurrent"] = at.session_state["concurrent"] * 7
+    assert "30명까지" in text(open_page(at, "allocation.py"))
+
+
+def test_llm_calls_stop_at_the_daily_limit(monkeypatch):
+    class FakeLLM(RuleBasedExtractor):
+        def extract(self, note):
+            read = super().extract(note)
+            read.source = "LLM"
+            return read
+
+    monkeypatch.setattr(common, "llm_extractor", FakeLLM)
+    monkeypatch.setattr(common, "secrets", lambda: {"LLM_DAILY_LIMIT": 2})
+    reads = [common.extract(NOTE, True) for _ in range(3)]
+    assert [r.source for r in reads] == ["LLM", "LLM", "rule"] and "LLM 횟수" in reads[2].notes[0]
+    assert common.extract(NOTE, False).source == "rule"
 
 
 @pytest.mark.parametrize("app", [WEB, MOBILE])

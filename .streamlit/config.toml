@@ -37,3 +37,5 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+# The browser gets the error type only; the message and file paths stay in the server log.
+showErrorDetails = "type"

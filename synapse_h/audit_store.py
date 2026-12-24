@@ -1,6 +1,6 @@
 """Durable, append-only storage for audit events (SQLite).
 
-* Rows cannot be updated or deleted: triggers abort any UPDATE or DELETE.
+* Rows cannot be updated, deleted or replaced: triggers abort any such statement.
 * Every row stores the SHA-256 of the previous row's hash plus its own content,
   so editing the file outside the app (or dropping the triggers) breaks the
   chain, and ``verify`` reports where.
@@ -35,6 +35,10 @@ CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_events
 BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
+-- INSERT OR REPLACE removes the old row without firing the delete trigger.
+CREATE TRIGGER IF NOT EXISTS audit_no_replace BEFORE INSERT ON audit_events
+WHEN EXISTS (SELECT 1 FROM audit_events WHERE seq = NEW.seq)
+BEGIN SELECT RAISE(ABORT, 'audit log is append-only'); END;
 """
 
 
@@ -51,6 +55,7 @@ class SQLiteAuditStore:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            Path(self.path).touch(mode=0o600)  # a new file is readable by the server's own account only
         self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._conn.executescript(_SCHEMA)
         self._lock = threading.Lock()
@@ -85,16 +90,17 @@ class SQLiteAuditStore:
     def verify(self) -> list[str]:
         """Problems found in the hash chain (empty list = intact)."""
         problems, prev, expected_seq = [], GENESIS, 1
-        for seq, payload, prev_hash, h in self._conn.execute(
-                "SELECT seq, payload, prev_hash, hash FROM audit_events ORDER BY seq"):
+        for seq, t, case_id, event, payload, prev_hash, h in self._conn.execute(
+                "SELECT seq, t, case_id, event, payload, prev_hash, hash FROM audit_events ORDER BY seq"):
             if seq != expected_seq:
                 problems.append(f"seq {expected_seq}–{seq - 1} missing")
             if prev_hash != prev:
                 problems.append(f"seq {seq}: previous-hash link broken")
             if _digest(prev_hash, payload) != h:
                 problems.append(f"seq {seq}: content does not match its hash")
-            if json.loads(payload).get("seq") != seq:
-                problems.append(f"seq {seq}: payload seq differs")
+            entry = json.loads(payload)  # the hash covers the payload only, so the other columns are compared with it
+            if (seq, t, case_id, event) != tuple(entry.get(k) for k in ("seq", "t", "case_id", "event")):
+                problems.append(f"seq {seq}: columns differ from the payload")
             prev, expected_seq = h, seq + 1
         return problems
 

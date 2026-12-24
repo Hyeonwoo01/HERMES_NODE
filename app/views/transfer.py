@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
-from common import (can, context_notes, denied, designation_panel, esc, extract, fields_to_check, now_kst,
+from common import (can, context_notes, denied, designation_panel, esc, extract, fields_to_check, md, now_kst,
                     old_list_warning)
+from guard import note_problem
 from layout import study_tags, user_header
 from synapse_h.capabilities import PATHWAYS, required_capabilities
 from synapse_h.data import SCENARIOS, travel_minutes
@@ -76,11 +77,12 @@ def note_view():
                           format_func=places.get, key=f"origin_{draft}")
     T.update(note=note, origin_id=origin)
     if st.button("메모 읽기", type="primary", width="stretch"):
-        if note.strip():
+        problem = note_problem(note) if note.strip() else "메모를 넣거나 예시를 하나 골라 주세요."
+        if not problem:
             read = extract(note, False)
             to_check(read, {k: f.value for k, f in read.fields.items()}, read.red_flags,
                      [k for k in REQUIRED_FIELDS if read.fields[k].status != "extracted"])
-        st.error("메모를 넣거나 예시를 하나 골라 주세요.")
+        st.error(problem)
     if st.button("메모 없이 직접 입력", type="tertiary", width="stretch"):
         to_check(None, {}, [])
 
@@ -112,7 +114,7 @@ def check_view():
     if read:
         with left:
             st.markdown(f'<div class="t-note"><b>의뢰 메모</b><p>{marked(read.note, read.fields)}</p>'
-                        '<small>색칠한 부분을 읽어 칸에 채웠습니다.</small></div>', unsafe_allow_html=True)
+                        '<small>색칠한 부분을 읽어 분명한 값만 칸에 채웠습니다.</small></div>', unsafe_allow_html=True)
             if not correcting:
                 context_notes(read.notes)
                 fields_to_check(read)
@@ -263,7 +265,7 @@ def call_list(origin, rec):
             st.markdown("이동 시간, 승인까지 기다리는 시간, 거절 위험, 병원 부하, 정보의 불확실성을 더해 부담이 적은 병원부터 "
                         "보여 줍니다.")
     with st.expander(f"목록에 없는 병원 {len(rec.excluded)}곳과 이유"):
-        st.markdown("\n".join(f"- **{e.hospital.name}**: {e.reason}" for e in rec.excluded))
+        st.markdown("\n".join(f"- **{md(e.hospital.name)}**: {md(e.reason)}" for e in rec.excluded))
 
 
 def call_button(o):

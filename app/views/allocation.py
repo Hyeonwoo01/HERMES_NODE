@@ -4,7 +4,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import INK, SERIES, SIGNAL, hour, plotly_layout, synthetic_only, tile
+from common import INK, SERIES, SIGNAL, can, hour, plotly_layout, synthetic_only, tile
+from guard import MAX_CASES
 from layout import title
 from synapse_h.capabilities import PATHWAYS
 from synapse_h.intake import build_case
@@ -50,6 +51,9 @@ edited = st.data_editor(
         "spo2": st.column_config.NumberColumn("SpO₂", required=True),
     },
 )
+if len(edited) > MAX_CASES:
+    st.error(f"한 번에 {MAX_CASES}명까지 계산합니다. 지금은 {len(edited)}명이니 줄여 주세요.")
+    st.stop()
 cases, errors = [], []
 for i, row in enumerate(edited.to_dict("records")):
     if any(pd.isna(v) for v in row.values()):
@@ -119,6 +123,8 @@ fig.update_layout(barmode="group", yaxis_title="배정 환자 수", title="병�
 st.plotly_chart(plotly_layout(fig, height=360), width="stretch",
                 config={"displayModeBar": False})
 
-if st.button("💾 편집한 케이스 목록 저장 (지역 상황판에 반영)"):
+locked = not can("change_settings")
+if st.button("💾 편집한 케이스 목록 저장 (지역 상황판에 반영)", disabled=locked,
+             help="감독자만 저장할 수 있습니다." if locked else None):
     ss.concurrent = cases
     st.success(f"{len(cases)}개 케이스를 저장했습니다.")

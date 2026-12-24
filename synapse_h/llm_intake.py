@@ -34,7 +34,7 @@ AGREED_CONFIDENCE = 0.95
 # Identifiers that must not leave the app (resident registration number, phone,
 # labelled names or record numbers). The demo forbids real patient data anyway.
 _IDENTIFIER_PATTERNS = [
-    (r"\b\d{6}\s*-\s*[1-8]\d{6}\b", "주민등록번호 형식"),
+    (r"\b\d{6}\s*-?\s*[1-8]\d{6}\b", "주민등록번호 형식"),
     (r"\b01[016789][-\s]?\d{3,4}[-\s]?\d{4}\b", "휴대전화 번호 형식"),
     (r"(?:환자\s*명|성\s*명|이\s*름|patient\s+name)\s*[:=]", "이름 항목"),
     (r"(?:등록\s*번호|차트\s*번호|MRN|병록\s*번호)\s*[:=]?\s*\d{4,}", "등록번호 항목"),

@@ -38,7 +38,7 @@ def reading():
 def ranking():
     recs = rank_examples()
     unfit = [o.hospital.name for r in recs for o in r.options if o.hospital.beds_available < 1
-             or not required_capabilities(r.case.pathway, r.case.age) <= set(o.hospital.capabilities)]
+             or required_capabilities(r.case.pathway, r.case.age) - o.hospital.capabilities - o.hospital.unverified]
     if unfit:
         return "bad", f"조건에 맞지 않는 병원을 추천함: {', '.join(sorted(set(unfit)))}"
     found = sum(bool(r.options) for r in recs)

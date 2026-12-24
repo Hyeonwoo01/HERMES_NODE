@@ -35,10 +35,14 @@ TERM_COLORS = dict(zip(TERM_LABELS, SERIES))
 FONT = "'Sofia Sans', 'Noto Sans KR', sans-serif"
 
 def secrets() -> dict:
-    """Deployment secrets (.streamlit/secrets.toml or Streamlit Cloud). Empty when none are set."""
+    """Deployment secrets (.streamlit/secrets.toml or Streamlit Cloud). Empty when none are set.
+
+    A file that is there but cannot be read stops the app: going on without it would switch the login off."""
     try:
         return {k: st.secrets[k] for k in st.secrets}
-    except Exception:  # no secrets file: public demo
+    except FileNotFoundError as exc:  # Streamlit raises this for a broken file too, with the parse error as its cause
+        if exc.__cause__ is not None:
+            raise
         return {}
 
 
@@ -59,8 +63,26 @@ def llm_extractor() -> LLMExtractor | None:
     return None if cfg.missing else LLMExtractor(LLMClient(cfg))
 
 
+@st.cache_resource
+def _llm_use() -> dict:
+    """Notes sent to the LLM today by all visitors: a public demo with a key must not run up an open-ended bill."""
+    return {"day": None, "calls": 0}
+
+
+def _llm_call_left() -> bool:
+    use, today = _llm_use(), now_kst().date()
+    if use["day"] != today:
+        use.update(day=today, calls=0)
+    use["calls"] += 1
+    return use["calls"] <= int(secrets().get("LLM_DAILY_LIMIT", 50))
+
+
 def extract(note: str, use_llm: bool):
     ex = llm_extractor() if use_llm else None
+    if ex and not _llm_call_left():
+        read = RuleBasedExtractor().extract(note)
+        read.notes.insert(0, "오늘 쓸 수 있는 LLM 횟수를 다 써서 규칙 방식으로 읽었습니다.")
+        return read
     return (ex or RuleBasedExtractor()).extract(note)
 
 
@@ -305,16 +327,10 @@ h1, h2, h3, h4 {{letter-spacing:-0.02em}}
 .sh-step:nth-child(even) {{margin-top:34px}}
 .sh-step b {{display:block;font-weight:500;font-size:1.05rem;letter-spacing:-0.02em}}
 .sh-step small {{display:block;color:{MUTED};font-size:.85rem;line-height:1.4;padding:0 6px}}
-.sh-orbits {{display:flex;flex-wrap:wrap;gap:28px 48px;justify-content:center;margin:12px auto;max-width:760px}}
-.sh-portrait {{position:relative;width:200px;text-decoration:none!important;color:{INK}!important}}
-.sh-portrait:nth-child(3n+2) {{margin-top:48px}}
-.sh-portrait .disc {{width:168px;height:168px;border-radius:50%;margin:0 auto;display:flex;align-items:center;
-  justify-content:center;font-size:3.2rem;background:{WHITE};box-shadow:rgba(0,0,0,0.08) 0 24px 48px 0;position:relative}}
-.sh-portrait .sat {{position:absolute;right:6px;bottom:4px;width:52px;height:52px;border-radius:50%;background:{INK};
-  color:{CANVAS};display:flex;align-items:center;justify-content:center;font-size:1.3rem}}
-.sh-portrait .sh-eyebrow {{display:block;text-align:center;margin-top:16px;font-size:.7rem}}
-.sh-portrait b {{display:block;text-align:center;font-weight:500;font-size:1.2rem;letter-spacing:-0.02em;margin-top:4px}}
-.sh-portrait small {{display:block;text-align:center;color:{MUTED};font-size:.84rem;line-height:1.4;margin-top:4px}}
+.sh-disc {{width:132px;height:132px;border-radius:50%;margin:0 auto 1.6rem;display:flex;align-items:center;
+  justify-content:center;font-size:2.8rem;background:{WHITE};box-shadow:rgba(0,0,0,0.08) 0 24px 48px 0}}
+.sh-disc-note {{display:block;text-align:center;color:{MUTED};font-size:.84rem;line-height:1.4;margin-bottom:1rem}}
+.st-key-portraits a p {{font-weight:500;font-size:1.05rem;letter-spacing:-0.02em;white-space:nowrap}}
 .sh-footer {{background:{INK};color:{CANVAS};border-radius:40px;padding:48px 44px 40px;margin-top:40px}}
 .sh-footer h2 {{color:{CANVAS}!important;font-weight:500;font-size:clamp(1.6rem,3vw,2.25rem);
   letter-spacing:-0.02em;line-height:1.2;margin:0 0 28px;padding:0;max-width:32ch}}
@@ -357,10 +373,6 @@ mark.ev {{background:#F9D9C5;padding:1px 4px;border-radius:6px;color:{INK}}}
   .sh-step:nth-child(even) {{margin-top:0}}
   .sh-step .orb {{width:56px;height:56px;margin:0;flex:none;font-size:1.2rem}}
   .sh-step small {{padding:0}}
-  .sh-portrait:nth-child(3n+2) {{margin-top:0}}
-  .sh-portrait {{width:150px}}
-  .sh-portrait .disc {{width:132px;height:132px;font-size:2.6rem}}
-  .sh-portrait .sat {{width:44px;height:44px;font-size:1.1rem}}
   .sh-footer {{padding:36px 24px 28px;border-radius:32px}}
   .sh-footer .cols {{grid-template-columns:1fr}}
 }}

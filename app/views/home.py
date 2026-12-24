@@ -53,22 +53,23 @@ st.caption("피드백은 병원 준비도 예측과 워크플로를 개선할 �
 st.write("")
 st.markdown('<span class="sh-eyebrow">Workspace</span>', unsafe_allow_html=True)
 st.markdown("## 무엇을 할 수 있나요")
-menu = {file.removesuffix(".py"): (group, name) for group, links in MENU.items() for file, name in links}
-portraits = [("", "🚑", "사용자 화면", "환자 전원", "메모 읽기, 내용 확인, 전화 순서, 전원 확정")] + [
-    (path, icon, *menu[path], desc) for path, icon, desc in (
-        ("orchestrator", "🔎", "추천 근거, Shadow 방식, FHIR 문서"),
-        ("allocation", "🧮", "병상·공정성 제약 하 전역 최적 배정"),
-        ("command", "🗺️", "활성 케이스·피드 신선도·네트워크"),
-        ("live_data", "📡", "국립중앙의료원 병상·진료 정보 불러오기"),
-        ("audit", "🛡️", "추천·결정·오버라이드 추적, 모델 카드"),
-        ("twin", "🧪", "Nearest vs Synapse-H 짝지은 시뮬레이션"),
-        ("business", "📈", "TAM/SAM/SOM, 5개년 시나리오"))]
-st.markdown(
-    '<div class="sh-orbits">' + "".join(
-        f'<a class="sh-portrait" href="./{path}" target="_self"><div class="disc">{icon}'
-        f'<span class="sat">→</span></div><span class="sh-eyebrow">{esc(cat)}</span>'
-        f'<b>{esc(name)}</b><small>{esc(desc)}</small></a>'
-        for path, icon, cat, name, desc in portraits) + "</div>", unsafe_allow_html=True)
+menu = {file: name for links in MENU.values() for file, name in links}
+portraits = [("transfer.py", "🚑", "환자 전원", "메모 읽기, 내용 확인, 전화 순서, 전원 확정")] + [
+    (file, icon, menu[file].split(" (")[0], desc) for file, icon, desc in (
+        ("orchestrator.py", "🔎", "추천 근거, Shadow 방식, FHIR 문서"),
+        ("allocation.py", "🧮", "병상·공정성 제약 하 전역 최적 배정"),
+        ("command.py", "🗺️", "활성 케이스·피드 신선도·네트워크"),
+        ("live_data.py", "📡", "국립중앙의료원 병상·진료 정보 불러오기"),
+        ("audit.py", "🛡️", "추천·결정·오버라이드 추적, 모델 카드"),
+        ("twin.py", "🧪", "Nearest vs Synapse-H 짝지은 시뮬레이션"),
+        ("business.py", "📈", "TAM/SAM/SOM, 5개년 시나리오"))]
+# Page links, not <a> tags: a plain link reloads the app, which drops the patient in progress and the sign-in.
+with st.container(horizontal=True, horizontal_alignment="center", gap="medium", key="portraits"):
+    for file, icon, name, desc in portraits:
+        with st.container(width=160, horizontal_alignment="center", gap=None):
+            st.markdown(f'<div class="sh-disc">{icon}</div>', unsafe_allow_html=True)
+            st.page_link(f"views/{file}", label=name)
+            st.markdown(f'<small class="sh-disc-note">{esc(desc)}</small>', unsafe_allow_html=True)
 
 st.write("")
 st.markdown('<span class="sh-eyebrow">Product boundaries</span>', unsafe_allow_html=True)

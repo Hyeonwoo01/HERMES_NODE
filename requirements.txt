@@ -1,5 +1,6 @@
 # Runtime dependencies, pinned to the versions the app was tested and deployed with.
-streamlit==1.65.0
+streamlit==1.68.0
+pillow==13.0.0  # installed by Streamlit; 12.x has known vulnerabilities
 pandas==3.0.6
 numpy==2.5.4
 scipy==1.18.1

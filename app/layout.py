@@ -10,6 +10,7 @@ import streamlit as st
 
 from common import (CLAY, DUST, GRID, INK, INK2, MUTED, SIGNAL, STATUS, WHITE, auth_enabled, can, current_user,
                     demo_warning, esc)
+from guard import sign_out
 from synapse_h.auth import ROLE_LABELS
 from synapse_h.optimizer import Weights
 
@@ -27,14 +28,6 @@ WEIGHTS = {"travel": "이동 시간", "confirm": "승인 대기 시간", "reject
 
 def notice() -> str:
     return f'<p class="t-notice" role="note">{esc(demo_warning())}</p>'
-
-
-def sign_out(label: str, **kw) -> None:
-    ss = st.session_state
-    if st.button(label, **kw):
-        ss.audit.system_event("logout", user=ss.current_user.username)
-        ss.current_user = None
-        st.rerun()
 
 
 # ---------------------------------------------------------------------------

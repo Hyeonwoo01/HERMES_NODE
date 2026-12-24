@@ -22,6 +22,7 @@ import streamlit as st  # noqa: E402
 from common import (CSS, INK, auth_enabled, can, context_notes, current_user, denied, designation_panel,  # noqa: E402
                     esc, extract, fields_to_check, header, llm_extractor, make_audit, now_kst, red_flag_input,
                     require_login)
+from guard import note_problem, sign_out  # noqa: E402
 from synapse_h.capabilities import PATHWAYS, required_capabilities  # noqa: E402
 from synapse_h.data import SCENARIOS, default_network, origins, travel_minutes  # noqa: E402
 from synapse_h.intake import FIELD_LABELS, OPTIONAL_FIELDS, build_case  # noqa: E402
@@ -58,7 +59,7 @@ if "m" not in ss:
     ss.m = {"stage": "input", "values": {}}
     ss.m_network = default_network()
     ss.m_origins = origins()
-    ss.m_audit = make_audit()
+    ss.m_audit = ss.get("audit") or make_audit()  # signing out keeps the log
     ss.m_drafts = 0
 ss.setdefault("current_user", None)
 ss.setdefault("user", "mobile clinician")
@@ -174,11 +175,11 @@ def input_view():
         st.caption("🔒 실제 환자의 이름·등록번호·연락처 등 개인정보를 입력하지 마세요. 합성 데모용 입력만 허용됩니다.")
         use_llm = llm_extractor() is not None and st.toggle("LLM으로 읽기 (메모가 외부 API로 전송됨)", value=False)
         if st.button("🔎 정보 추출", type="primary", width="stretch"):
-            if not note.strip():
-                st.error("의뢰 메모를 입력하세요.")
-            else:
+            problem = note_problem(note) if note.strip() else "의뢰 메모를 입력하세요."
+            if not problem:
                 ss.m_drafts += 1
                 go("confirm", note=note, extraction=extract(note, use_llm), draft_id=ss.m_drafts)
+            st.error(problem)
 
     with tab_form:
         case_form("direct", "✅ 입력 확인 · 추천 보기")
@@ -251,7 +252,7 @@ def result_view():
         if may_decide and not rec.options and st.button("📞 의료지도(Medical Control) 연락", type="primary",
                                                         width="stretch"):
             ss.m_audit.decision(case.case_id, None, None, rec.escalation_reason, DEMO_MODE, clinician())
-            go("done", outcome="escalated")
+            go("done", outcome="escalated", why=rec.escalation_reason)
     if may_decide:
         designation_panel(ss.m_audit, rec, ss.m_origins[case.origin_id].name, {h.id: h for h in ss.m_network},
                           len(M["refused"]), clinician(), M, "m_designation")
@@ -280,7 +281,7 @@ def result_view():
         st.write("")
         if may_decide and st.button("📞 의료지도(Medical Control) 연락", width="stretch"):
             ss.m_audit.decision(case.case_id, None, None, "사용자 판단", DEMO_MODE, clinician())
-            go("done", outcome="escalated")
+            go("done", outcome="escalated", why="사용자 판단")
     if st.button("← 처음으로", width="stretch"):
         reset()
         st.rerun()
@@ -328,8 +329,7 @@ def done_view():
         st.code(sbar(case, ss.m_origins[case.origin_id].name, h, M["contacts"]), language=None, wrap_lines=True)
     else:
         st.markdown('<div class="sh-esc"><span class="sh-eyebrow">의료지도로 전달</span>'
-                    "받을 수 있는 병원을 찾지 못해 의료지도(Medical Control)에 연락하도록 안내했습니다.</div>",
-                    unsafe_allow_html=True)
+                    f'의료지도(Medical Control)에 연락해 주세요. 사유: {esc(M["why"])}</div>', unsafe_allow_html=True)
     st.write("")
     if st.button("➕ 새 환자", type="primary", width="stretch"):
         reset()
@@ -338,4 +338,6 @@ def done_view():
 
 {"input": input_view, "confirm": confirm_view, "result": result_view, "contact": contact_view, "done": done_view}[M["stage"]]()
 
+if auth_enabled():
+    sign_out(f"{clinician()} 로그아웃", type="tertiary")
 st.caption("합성 데이터 데모입니다. 실제 환자·병원 정보가 아니며, 추천은 참고용이고 최종 결정은 의료진이 합니다.")

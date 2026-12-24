@@ -1,5 +1,6 @@
 """Accounts, permissions and the append-only audit store."""
 
+import os
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 
@@ -78,26 +79,35 @@ def test_store_persists_and_reloads(tmp_path):
     assert reloaded.store.verify() == []
 
 
-def test_updates_and_deletes_are_blocked(tmp_path):
+@pytest.mark.parametrize("statement", ["UPDATE audit_events SET event = 'x'", "DELETE FROM audit_events",
+                                       "REPLACE INTO audit_events SELECT * FROM audit_events"])
+def test_stored_events_cannot_be_changed(tmp_path, statement):
     store = SQLiteAuditStore(tmp_path / "audit.db")
     AuditLog(store=store).case_opened("A-1", "visible", at=1)
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
-        store._conn.execute("UPDATE audit_events SET event='x'")
-    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
-        store._conn.execute("DELETE FROM audit_events")
+        store._conn.execute(statement)
 
 
-def test_tampering_outside_the_app_breaks_the_chain(tmp_path):
+@pytest.mark.skipif(os.name != "posix", reason="file modes")
+def test_a_new_audit_file_is_private(tmp_path):
+    SQLiteAuditStore(tmp_path / "audit.db")
+    assert (tmp_path / "audit.db").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("change, problem", [
+    ("payload = replace(payload, 'A-1', 'A-9')", "content does not match its hash"),
+    ("case_id = 'A-9'", "columns differ from the payload"),
+])
+def test_tampering_outside_the_app_is_found(tmp_path, change, problem):
     path = tmp_path / "audit.db"
     log = AuditLog(store=SQLiteAuditStore(path))
     for i in range(3):
         log.case_opened(f"A-{i}", "visible", at=i)
     with sqlite3.connect(path) as raw:
         raw.execute("DROP TRIGGER audit_no_update")
-        raw.execute("UPDATE audit_events SET payload = replace(payload, 'A-1', 'A-9') WHERE seq = 2")
+        raw.execute(f"UPDATE audit_events SET {change} WHERE seq = 2")
     raw.close()
-    problems = SQLiteAuditStore(path).verify()
-    assert problems == ["seq 2: content does not match its hash"]
+    assert f"seq 2: {problem}" in SQLiteAuditStore(path).verify()
 
 
 def test_two_sessions_share_one_sequence(tmp_path):

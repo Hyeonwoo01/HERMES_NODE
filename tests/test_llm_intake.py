@@ -177,7 +177,8 @@ def test_notes_with_identifiers_are_never_sent():
     ex, fake = extractor(answer())
     res = ex.extract(NOTE + " 환자명: 홍길동, 010-1234-5678")
     assert fake.calls == [] and res.source == "rule (LLM 대체)"
-    assert find_identifiers("주민번호 900101-1234567") == ["주민등록번호 형식"]
+    assert find_identifiers("주민번호 900101-1234567") == find_identifiers("9001011234567") == ["주민등록번호 형식"]
+    assert find_identifiers(NOTE) == []
 
 
 def test_openai_provider_uses_strict_schema():

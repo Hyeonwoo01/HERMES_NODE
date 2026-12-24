@@ -9,8 +9,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from common import (INK, SIGNAL, TERM_COLORS, can, context_notes, denied, designation_panel, esc, extract,
-                    fields_to_check, hour, llm_extractor, now_kst, old_list_warning, plotly_layout,
+                    fields_to_check, hour, llm_extractor, md, now_kst, old_list_warning, plotly_layout,
                     red_flag_input)
+from guard import note_problem
 from layout import study_tags, title
 from synapse_h.capabilities import PATHWAYS, required_capabilities
 from synapse_h.data import SCENARIOS, travel_minutes
@@ -60,8 +61,11 @@ def capture():
     else:
         st.caption("추출기: 규칙 기반 (LLM API 키가 설정되지 않음)")
     if st.button("🔎 구조화 추출 실행", type="primary"):
-        O.update(stage="confirm", note=note, origin_id=oid, intake=extract(note, use_llm))
-        st.rerun()
+        problem = note_problem(note)
+        if not problem:
+            O.update(stage="confirm", note=note, origin_id=oid, intake=extract(note, use_llm))
+            st.rerun()
+        st.error(problem)
 
 
 # ---------------------------------------------------------------------------
@@ -84,7 +88,7 @@ def confirm():
     res = O["intake"]
     st.subheader("② Confirm — 추출 필드 확인 (Human confirmation)")
     st.markdown(f'<div class="sh-case">{highlight(res.note, res.fields)}</div>', unsafe_allow_html=True)
-    st.caption(f"노란 표시는 각 필드의 근거 원문(evidence span)입니다. 추출기: {res.source}")
+    st.caption(f"색칠한 부분은 각 필드의 근거 원문(evidence span)입니다. 추출기: {res.source}")
 
     rows = []
     for name in REQUIRED_FIELDS + OPTIONAL_FIELDS:
@@ -140,7 +144,7 @@ def confirm():
         if pathway:
             caps = required_capabilities(pathway, age)
             st.caption("필수 역량 (Hard constraints): " + ", ".join(CAPABILITY_LABELS[c] for c in sorted(caps)))
-        ok = st.checkbox(f"위 필드를 원문과 대조해 확인했습니다 — {ss.user}")
+        ok = st.checkbox(f"위 필드를 원문과 대조해 확인했습니다 — {md(ss.user)}")
         submitted = st.form_submit_button("✅ 확인 및 매칭 실행", type="primary")
 
     if submitted:

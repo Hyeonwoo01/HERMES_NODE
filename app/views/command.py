@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import (INK, INK2, LINK, MUTED, SIGNAL, SIGNAL_LIGHT, STATUS, esc, hour,
+from common import (INK, INK2, LINK, MUTED, SIGNAL, SIGNAL_LIGHT, STATUS, can, esc, hour,
                     plotly_layout, synthetic_only, tile, use_network)
 from layout import title
 from synapse_h.data import REGION_NAME, default_network, origins
@@ -101,21 +101,24 @@ if stale:
     st.warning(f"**ALERT** {', '.join(h.id for h in stale)} 피드가 {STALE_THRESHOLD_MIN:.0f}분 신선도 임계값을 "
                "초과했습니다. 해당 병원 추천은 하향 가중되며 화면에 표시됩니다.")
 
+# These values reach every recommendation of the session, so they follow the same rule as the experiment settings.
+locked = not can("change_settings")
 c1, c2, c3 = st.columns(3)
-if c1.button("⏩ 시간 경과 시뮬레이션 (+10분)", width="stretch"):
+if c1.button("⏩ 시간 경과 시뮬레이션 (+10분)", width="stretch", disabled=locked):
     for h in net:
         h.feed_age_min += 10
     st.rerun()
-if c2.button("🔄 모든 피드 갱신", width="stretch"):
+if c2.button("🔄 모든 피드 갱신", width="stretch", disabled=locked):
     for h in net:
         h.feed_age_min = 1
     st.rerun()
-if c3.button("↺ 네트워크 초기화", width="stretch"):
+if c3.button("↺ 네트워크 초기화", width="stretch", disabled=locked):
     use_network(default_network(), origins(), "synthetic")
     st.rerun()
 
 st.markdown("#### 병원 운영 상태 (역할 제한 · 공개 순위표 아님)")
-st.caption("값을 직접 수정해 병상·부하·피드 지연 변화를 시뮬레이션할 수 있습니다. 모든 화면에 즉시 반영됩니다.")
+st.caption("병원 값은 감독자만 바꿀 수 있습니다." if locked else
+           "값을 직접 수정해 병상·부하·피드 지연 변화를 시뮬레이션할 수 있습니다. 모든 화면에 즉시 반영됩니다.")
 df = pd.DataFrame([{
     "ID": h.id, "병원": h.name, "등급": h.tier, "가용 병상": h.beds_available, "부하": h.load,
     "과거 수용률": h.hist_accept_rate, "승인 지연(분)": h.confirm_delay_min, "피드 경과(분)": h.feed_age_min,
@@ -123,7 +126,7 @@ df = pd.DataFrame([{
 } for h in net])
 edited = st.data_editor(
     df, hide_index=True, width="stretch",
-    disabled=["ID", "병원", "등급", "수용 점수(미검증)"],
+    disabled=locked or ["ID", "병원", "등급", "수용 점수(미검증)"],
     column_config={
         "부하": st.column_config.NumberColumn(min_value=0.0, max_value=1.0, step=0.05, format="%.2f"),
         "과거 수용률": st.column_config.NumberColumn(min_value=0.0, max_value=1.0, step=0.05, format="%.2f"),

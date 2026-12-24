@@ -54,7 +54,8 @@ else:
     if problems:
         st.error("감사 로그 무결성 검사 실패: " + "; ".join(problems[:5]))
     else:
-        st.caption(f"저장 방식: 추가만 가능한 SQLite (`{store.path}`) · 해시 체인 검사 통과 · 이벤트 {len(ss.audit.events)}건")
+        where = f" (`{store.path}`)" if can("view_audit") else ""
+        st.caption(f"저장 방식: 추가만 가능한 SQLite{where} · 해시 체인 검사 통과 · 이벤트 {len(ss.audit.events)}건")
 st.caption("로그인: " + ("계정·역할 사용 중" if auth_enabled() else "미설정 (공개 데모 — 누구나 모든 기능 사용)"))
 
 tab_log, tab_pilot, tab_card, tab_hazard = st.tabs(["감사 로그", "파일럿 목표 지표", "모델 카드", "위해 통제"])

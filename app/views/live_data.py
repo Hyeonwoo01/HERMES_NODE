@@ -43,7 +43,7 @@ sido = c1.selectbox("시도", SIDO, index=SIDO.index("경기도"))
 sigungu = c2.text_input("시군구 (선택, 예: 고양시)")
 
 
-@st.cache_data(ttl=60, show_spinner="공공데이터를 불러오는 중…")
+@st.cache_data(ttl=60, max_entries=20, show_spinner="공공데이터를 불러오는 중…")
 def fetch(service_key: str, sido: str, sigungu: str, overrides_items: tuple):
     return load_region(NEMCClient(service_key), sido, sigungu, capability_overrides=dict(overrides_items))
 
