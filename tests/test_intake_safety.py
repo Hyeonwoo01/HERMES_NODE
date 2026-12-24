@@ -69,6 +69,7 @@ def test_red_flags_follow_negation(note, flags):
     ("항응고제 안 드신 지 3일.", ANTICOAG), ("No longer on warfarin.", ANTICOAG),
     ("No allergies warfarin 5mg daily.", ANTICOAG),       # missing punctuation
     ("삽관 필요하여 시행함.", INTUBATED), ("LOC Y, seizure N", SEIZURE),
+    ("경련은 없었던 것 같음.", SEIZURE), ("항응고제 복용 안 하는지 확인 필요.", ANTICOAG),  # the writer is not sure
 ])
 def test_ambiguous_red_flags_stay_on_and_ask(note, flag):
     r = EX.extract(note)
@@ -236,6 +237,13 @@ def test_pregnancy_in_a_male_patient_is_asked():
     ("chest pain denied", "chest pain", NEGATED), ("hx of htn, chest pain", "chest pain", UNCLEAR),
     ("prior to arrival had chest pain", "chest pain", CURRENT), ("prior chest pain", "chest pain", HISTORY),
     ("father had stroke", "stroke", HISTORY), ("old stroke", "stroke", HISTORY),
+    # a denial the writer is not sure of
+    ("경련은 없었던 것 같음", "경련", UNCLEAR), ("경련 없는 듯", "경련", UNCLEAR), ("경련 없는지 확인 필요", "경련", UNCLEAR),
+    ("경련 없다고 단정하기 어려움", "경련", UNCLEAR), ("경련 없는 것으로 보임", "경련", UNCLEAR), ("경련 없음?", "경련", UNCLEAR),
+    ("경련 및 구토 없는 것 같음", "경련", UNCLEAR), ("임신 아닐 수도 있음", "임신", UNCLEAR),
+    ("항응고제 복용 안 하는 것 같음", "항응고제", UNCLEAR), ("probably no seizure", "seizure", UNCLEAR),
+    ("no seizure?", "seizure", UNCLEAR), ("likely stroke, no seizure", "seizure", NEGATED),
+    ("경련 없었다고 함", "경련", NEGATED), ("경련 없음, 뇌졸중 추정", "경련", NEGATED), ("경련 없음 확인됨", "경련", NEGATED),
 ])
 def test_keyword_context(text, kw, context):
     (start, end), = find_keyword(text, kw)

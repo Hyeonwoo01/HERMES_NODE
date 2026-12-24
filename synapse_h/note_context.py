@@ -72,7 +72,12 @@ _KO_NOT = (r"\s*[:=]?\s*(?:" + _NONE + r"|않|아님|아니(?!면|라면|냐)|�
 _KO_NEGATED = _re(_KO_LEAD, _KO_NOT)
 _KO_ASSERTED = _re("^", _PARTICLE, r"\s*(?:의심|의증|추정|진단|확진|발생|지속|동반|있|\d)")
 _KO_UNSURE = _re(_KO_LEAD, r"\s*(?:확인\s?(?:안|못|불가|필요|되지|중)|미확인|모름|모르|불명|불확실|낮|희박|적음|중단|끊|"
-                 r"목격\s?(?:되지|안|못)|없어|안\s?(?:먹|드))")
+                 r"목격\s?(?:되지|안|못)|없어|안\s?(?:먹|드)|아닐|아닌[지가])")
+# A denial the writer is not sure of, seen from the end of the denial: "없[는 것 같음]", "없[는지 확인 필요]", "없[음?]".
+_HEDGED = _re(r"(?:[았었했]|하|되|된|될|일|인)?(?:음|던|은|는|을|어)?(?:지|다고|다는)?(?:으로|로)?\s?"
+              r"(?:것|거|걸|게)?(?:으로|로|이|은)?\s{0,3}\(?\s{0,3}"
+              r"(?:\?|(?<=[것거게])\s?같|듯|추정|추측|보(?:임|이|여|입|기\s?(?:어|힘))|생각|단정|장담|불확실|불명확|불분명|모름|"
+              r"모르(?!핀)|확실(?:하지|치)|확인\s?(?:필요|안|못|불가|중(?!환)|요))")
 # "임신 검사 안 함" says nothing about pregnancy; "경련 없었으나 도착 후 발생" ends with a seizure.
 _KO_UNTESTED = _re("^", _PARTICLE, r"(?:\s*(?:여부|가능성|반응))*\s*(?:검사|테스트)\S?\s*(?:시행\S{0,2}\s*)?(?:안|않|못|미시행|없)")
 _KO_LATER = _re(_KO_LEAD, r"\s*(?:없|않)\S{0,3}?(?:으나|지만|는데|다가|\s?하나)\s*(?:(?:\d+\s?(?:분|시간|일)|도착|이송|내원|입원|"
@@ -116,6 +121,7 @@ _EN_UP_TO = _re(r"^(?:\s+activity)?\s+(?:since|until)\b")  # "no seizure until t
 _SPREADS = _re(r"^(?:no|den\w+|without|w/o|neg\w*\s+for|free\s+of|absence\s+of)$")  # "no A, B"; but not "not A, B"
 _EN_ASSERTED = _re(r"\b(?:suspected|possible|probable|new|has|had|have|with|shows?|needs?|found|ongoing|is|was|are|on|"
                    r"takes?|taking)\b")
+_EN_HEDGED = _re(r"\b(?:probably|likely|possibly|maybe|perhaps|presumably|apparently)\s+$")  # "probably no seizure"
 # The rest of "no A, B, or C" seen from A or B; a new "no"/"denies" starts a statement of its own.
 _EN_OR_LIST_AFTER = _re(r"^(?:,(?!\s*(?:no|not|denies|denied|without)\b)[a-z\s-]{1,30}){0,4}?,?\s*\b(?:or|nor)\s+[a-z]")
 
@@ -153,13 +159,14 @@ def _last(pattern: re.Pattern, text: str) -> re.Match | None:
 def _negation(before: str, after: str) -> str | None:
     if _KO_UNTESTED.match(after) or _KO_LATER.match(after):
         return UNCLEAR
-    if _KO_NEGATED.match(after) or _EN_NOT_AFTER.match(after) or re.search(r"\bnon[- ]$", before):
-        return UNCLEAR if _AGAIN.search(before) else NEGATED
+    m = _KO_NEGATED.match(after) or _EN_NOT_AFTER.match(after)
+    if m or re.search(r"\bnon[- ]$", before):
+        return UNCLEAR if _AGAIN.search(before) or _HEDGED.match(after, m.end() if m else 0) else NEGATED
     if _KO_UNSURE.match(after) or _EN_UNSURE_AFTER.match(after):
         return UNCLEAR
     m = _KO_LIST.match(after)
     if m and not _NOT_A_DENIED_LIST.search(m["items"]):
-        if re.search("[,/]", m[0]) and not m["all"]:
+        if (re.search("[,/]", m[0]) and not m["all"]) or _HEDGED.match(after, m.end()):
             return UNCLEAR
         return HISTORY if m["cue"].endswith("력") else NEGATED
     cue = _last(_EN_NOT, before)
@@ -170,7 +177,8 @@ def _negation(before: str, after: str) -> str | None:
         return None
     if _EN_UP_TO.match(after):
         return UNCLEAR
-    clear = _EN_MODIFIERS.fullmatch(re.split(r",|\b(?:or|nor)\b", gap)[-1])
+    clear = (_EN_MODIFIERS.fullmatch(re.split(r",|\b(?:or|nor)\b", gap)[-1])
+             and not _EN_HEDGED.search(before, 0, cue.start()) and not re.match(r"\s*\?", after))
     if "," not in gap:
         return NEGATED if clear else UNCLEAR
     # Past a comma the "no" reaches only through a plain list: "no fever, vomiting or seizure".
