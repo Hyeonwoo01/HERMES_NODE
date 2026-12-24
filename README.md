@@ -54,6 +54,13 @@ about 4 minutes), but many capability fields were unreported (neuro-ICU beds 95%
 unreported acceptance flags still exclude. Replaying the Anseong case on today's data found 24 hospitals reporting
 obstetric capability, the nearest 26 km away, yet 25 hospitals refused that night: reported capability is not acceptance.
 
+**Pre-registered proxy study on real public data (9–23 Dec 2026):** the question, method and decision rule were fixed before
+collection began. When the engine's first choice and the nearest suitable hospital differed (122 decisions with a
+60-minute follow-up), the engine's choice was still reported as able to take the patient 60 minutes later in 98.4% of cases,
+against 86.1% for the nearest hospital (difference 12.3 points, 95% CI 3.5–22.2). By the pre-registered rule, the engine's
+choice stayed available longer. It was on average 3.7 minutes further by estimated driving time. This is a proxy based on
+what hospitals report, not actual acceptance; it rests on 8 days of data, and there was no difference for stroke.
+
 **Limits:** the acceptance score uses synthetic coefficients and is not a calibrated probability; there is no real
 patient or hospital-outcome data, no field or clinical validation, and no regulatory decision yet.
 
@@ -212,11 +219,27 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
   통화로 확인해야 합니다. 공공데이터만으로는 뇌졸중 수용 준비를 확정할 수 없다는 뜻이라, 통화 확인 단계는 빼면 안 됩니다.
   외상은 같은 서비스의 외상센터 목록 조회로 외상센터 10곳을 반영했습니다.
 
-### 진행 중: 공개 데이터 대리 지표 실험 (2026-12-09 ~ 12-23)
+### 공개 데이터 대리 지표 실험 결과 (2026-12-09 ~ 12-23)
 
-엔진 1순위가 가장 가까운 적합 병원보다 30·60분 뒤에도 받을 수 있는 상태로 더 오래 남는지를, 30분 간격으로 3개씩 받은 실제
-공공데이터로 비교합니다. 질문·방법·판단 기준은 데이터를 보기 전에 [사전 등록 문서](docs/STUDY_PUBLIC_PROXY.md)에 고정했습니다.
-실제 수용률이 아니라 대리 지표이며, 결과는 좋든 나쁘든 그대로 이곳에 적습니다.
+엔진 1순위가 가장 가까운 적합 병원보다 30·60분 뒤에도 받을 수 있는 상태로 더 오래 남는지를, 30분 간격으로 받은 실제 공공데이터로
+비교했습니다. 질문·방법·판단 기준은 데이터를 보기 전에 [사전 등록 문서](docs/STUDY_PUBLIC_PROXY.md)에 고정했고, 비교할 수 있는 결정이
+아직 0건이던 12월 15일에 수집 방식과 메시지 규칙을 한 번 고쳤습니다. 표는 30분·60분 뒤 스냅샷이 있는 결정만 센 것입니다.
+
+| 결정 묶음 | 시점 | 결정 수 | 엔진 1순위 | 가장 가까운 병원 | 차이 (95% CI) |
+|---|---|---|---|---|---|
+| **두 방식이 다른 병원을 고른 결정 (주 지표)** | 60분 뒤 | 122 | 98.4% | 86.1% | **+12.3%p [+3.5, +22.2]** |
+| 두 방식이 다른 병원을 고른 결정 | 30분 뒤 | 241 | 99.2% | 91.3% | +7.9%p [+3.3, +12.4] |
+| 모든 결정 | 60분 뒤 | 390 | 97.4% | 93.6% | +3.8%p [+1.1, +6.9] |
+
+- **판정:** 구간의 아래쪽이 0보다 커서, 미리 정한 기준대로 "엔진 선택이 대리 지표에서 더 오래 유지됐다"입니다.
+- **대가:** 다른 병원을 고른 경우 엔진 쪽 병원까지 도로로 평균 3.7분 더 걸립니다(추정값). 결정의 68.7%에서는 두 방식이 같은 병원을
+  골랐습니다.
+- **경로별 (보조 지표, 60분 뒤):** 심근경색, 위장관 출혈, 고위험 산과는 엔진 쪽이 더 오래 남았고, 외상은 구간의 아래쪽이 0에 닿았으며,
+  뇌졸중은 두 방식이 94.9%로 같았습니다.
+- **이 결과가 말하지 않는 것:** 실제 수용률, 이송 시간 단축, 환자의 결과입니다. '받을 수 있는 상태'는 병원이 보고한 병상과 수용 항목으로
+  판단했습니다. 비교할 수 있는 날이 8일뿐이라 실제 불확실성은 표의 구간보다 클 수 있습니다.
+
+경로별·시간대별 표와 수집 기록: [`results/proxy_study_2026-12-24.md`](results/proxy_study_2026-12-24.md)
 
 ## 6. 실행
 

@@ -1,10 +1,9 @@
 name: Proxy study - analyze
 
 # Downloads every stored snapshot and compares engine rank 1 with the nearest capable
-# hospital (protocol: docs/STUDY_PUBLIC_PROXY.md). Runs daily and on demand.
+# hospital (protocol: docs/STUDY_PUBLIC_PROXY.md). The final result is in
+# results/proxy_study_2026-12-24.md. GitHub keeps the snapshots until February 2027.
 on:
-  schedule:
-    - cron: "41 22 * * *"  # 07:41 KST
   workflow_dispatch:
 
 permissions:
