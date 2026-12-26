@@ -50,9 +50,10 @@ proposals (denied warning signs, ranges, a relative's age), which are now left b
 
 **Checked against real public data (9 Dec 2026, 174 emergency departments in five provinces):** feeds were fresh (median
 about 4 minutes), but many capability fields were unreported (neuro-ICU beds 95%, NICU 74%). Treating every blank as
-"unavailable" left only 3 usable stroke hospitals, so unreported bed counts now stay as call-first candidates while
-unreported acceptance flags still exclude. Replaying the Anseong case on today's data found 24 hospitals reporting
-obstetric capability, the nearest 26 km away, yet 25 hospitals refused that night: reported capability is not acceptance.
+"unavailable" left only 3 usable stroke hospitals. A hospital with an unreported bed count now stays on the list, ranked
+lower and marked "confirm by phone", while an unreported acceptance flag still excludes it. Replaying the Anseong case on
+today's data found 24 hospitals reporting obstetric capability, the nearest 26 km away, yet 25 hospitals refused that
+night: reported capability is not acceptance.
 
 **Pre-registered proxy study on real public data (9–23 Dec 2026):** the question, method and decision rule were fixed before
 collection began. When the engine's first choice and the nearest suitable hospital differed (122 decisions with a
@@ -154,6 +155,8 @@ Synapse-H 정책은 앱이 관찰할 수 있는 정보(과거 수용률, 오래�
 | 평균 승인 시간 | 6.77분 | 6.31분 | −0.45분 [−0.46, −0.43] |
 | 평균 이송 시간 | 16.50분 | 16.82분 | +0.31분 [+0.31, +0.31] |
 
+두 정책의 값은 seed 2026으로 한 번 실행한 결과이고 차이는 10개 seed의 평균이라, 두 값을 직접 뺀 것(1순위 수용률은 +5.8%p)과 조금 다릅니다.
+
 거절 위험을 줄이는 대신 이송 시간이 조금 늘어나는 교환 관계입니다. 전체 표: [`results/twin_baseline.md`](results/twin_baseline.md)
 
 가정을 하나씩 바꿨을 때의 결과는 `python scripts/run_twin_sensitivity.py`로 재현됩니다. 전체 표:
@@ -212,7 +215,7 @@ LLM이 원문에 없는 근거·틀린 숫자를 낸 경우, LLM 거절·응답 
   |---|---|---|---|
   | 뇌졸중 | 75 | 72 | 평택 굿모닝병원 (통화 확인 필요) |
   | 심근경색 | 76 | 22 | 평택 굿모닝병원 |
-  | 중증 외상 | 7 | 2 | 단국대병원 (천안) |
+  | 중증 외상 | 7 | 2 | 단국대병원 (천안, 통화 확인 필요) |
   | 상부위장관 출혈 | 89 | 26 | 평택 굿모닝병원 |
   | 고위험 산과 | 24 | 0 | 순천향대 천안병원 |
 
