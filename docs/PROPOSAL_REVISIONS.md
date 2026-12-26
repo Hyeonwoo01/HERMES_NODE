@@ -2,7 +2,7 @@
 
 사업계획서 첫 판(v1, 2026년 7월 24일)을 외부 검토를 받고 고쳐서 [v2](https://docs.google.com/document/d/1OzAw6Q5lJDSag0QuHLZwj70hYXTljZ7O/edit)(2026년 10월 27일)를
 만들었고, 그 뒤에 달라진 구현, 경쟁 시스템, 법령을 반영해
-[v2.1](https://docs.google.com/document/d/1dUAv_G42SmIornxu_kFAFIBWQmufqIU1/edit)(2026년 12월)을 만들었습니다. 이 문서는 판마다 무엇을 왜
+[v2.1](https://docs.google.com/document/d/1W3od5_7eTV609c6vrIsdqY6yQUMFlZQ2/edit)(2026년 12월)을 만들었습니다. 이 문서는 판마다 무엇을 왜
 고쳤는지 적은 기록으로, 1–5절은 v2, 6절은 v2.1에서 고친 내용입니다. 재무와 시뮬레이션 숫자는 이 저장소의 코드(`synapse_h/finance.py`,
 `scripts/run_twin_experiment.py`, `scripts/run_twin_sensitivity.py`)로 다시 계산할 수 있습니다.
 

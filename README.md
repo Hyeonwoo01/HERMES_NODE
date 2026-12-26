@@ -10,7 +10,7 @@
 > 실제 환자 정보를 입력하거나 실제 진료 결정에 사용하지 마세요.
 
 - **Live demo:** [웹 앱](https://hermesnode.streamlit.app/) · [모바일·태블릿 앱](https://synapse-h-mobile.streamlit.app/) — 한동안 접속이 없으면 잠들어 있으니 깨우기 버튼을 누르고 30초쯤 기다리세요
-- **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1dUAv_G42SmIornxu_kFAFIBWQmufqIU1/edit)
+- **사업계획서:** [IYEO 2026 University Division, SYNAPSE-H Business Proposal (Hyeonwoo An)](https://docs.google.com/document/d/1W3od5_7eTV609c6vrIsdqY6yQUMFlZQ2/edit)
 - **English:** [summary below](#english-summary)
 - **문서:** [프로젝트 요약 (3분)](docs/PROJECT_SUMMARY.md) · [화면 명세서](docs/SCREEN_SPEC.md) · [기술 명세서](docs/TECH_SPEC.md) · [데이터 구조 (ERD)](docs/ERD.md) ·
   [아키텍처·데이터 경계](docs/ARCHITECTURE.md) · [기술 의사결정 기록](docs/DECISIONS.md) · [현장 사용성 검증 계획](docs/VALIDATION_PLAN.md) · [공개 데이터 실험](docs/STUDY_PUBLIC_PROXY.md) · [규제 자가 점검 초안](docs/REGULATORY_ASSESSMENT.md) · [사업계획서 수정 내역](docs/PROPOSAL_REVISIONS.md)
